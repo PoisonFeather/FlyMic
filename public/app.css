@@ -1,0 +1,82 @@
+:root {
+  --bg: #14110f;
+  --card: #221c18;
+  --card2: #2c2520;
+  --text: #f4ece1;
+  --muted: #b3a698;
+  --accent: #f5b942;
+  --pink: #e6548f;
+  --blue: #4a8fe0;
+  --green: #57b26a;
+  --yellow: #f2c14e;
+  --good: #57b26a;
+  --bad: #e06054;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+#app { max-width: 480px; margin: 0 auto; padding: 16px 16px 96px; min-height: 100vh; }
+h1 { font-size: 34px; margin: 8px 0 4px; letter-spacing: .5px; }
+h2 { font-size: 22px; margin: 6px 0 12px; }
+p { line-height: 1.45; }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+.center { text-align: center; }
+
+.btn {
+  display: block; width: 100%; min-height: 64px; padding: 14px 18px; border: 0; border-radius: 16px;
+  background: var(--card2); color: var(--text); font-size: 20px; font-weight: 600; cursor: pointer;
+  margin: 10px 0;
+}
+.btn:active { transform: scale(.985); }
+.btn:disabled { opacity: .45; }
+.btn-primary { background: var(--accent); color: #1c1408; }
+.btn-big { min-height: 96px; font-size: 26px; }
+.btn-good { background: var(--good); color: #06210d; }
+.btn-bad { background: var(--bad); color: #2a0704; }
+.btn-ghost { background: transparent; color: var(--muted); font-size: 16px; min-height: 44px; text-decoration: underline; }
+.row { display: flex; gap: 10px; }
+.row > * { flex: 1; }
+
+label { display: block; margin: 12px 0 4px; color: var(--muted); font-size: 15px; }
+input[type=text] {
+  width: 100%; padding: 14px 16px; font-size: 20px; border-radius: 12px; border: 1px solid #40342c;
+  background: var(--card); color: var(--text);
+}
+
+.card { background: var(--card); border-radius: 18px; padding: 16px; margin: 12px 0; }
+
+/* timeline */
+.timelines { background: var(--card); border-radius: 16px; padding: 10px 12px; margin: 0 0 14px; }
+.tl-row { padding: 6px 0; }
+.tl-name { font-size: 14px; color: var(--muted); margin-bottom: 4px; display: flex; justify-content: space-between; }
+.tl-cards { display: flex; flex-wrap: wrap; gap: 6px; }
+.tl-card { background: var(--card2); border-radius: 8px; padding: 4px 8px; font-size: 13px; line-height: 1.25; }
+.tl-card b { color: var(--accent); }
+
+/* wheel */
+.wheel { height: 120px; border-radius: 20px; margin: 12px 0; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 800; color: #160f08; }
+.bg-pink { background: var(--pink); color: #2b0a18; }
+.bg-blue { background: var(--blue); color: #08172b; }
+.bg-green { background: var(--green); color: #06210d; }
+.bg-yellow { background: var(--yellow); color: #2a1d04; }
+
+.chal { border-radius: 20px; padding: 22px 16px; margin: 12px 0; text-align: center; }
+.chal .lbl { font-size: 30px; font-weight: 800; }
+.chal .hint { font-size: 18px; margin-top: 8px; }
+
+.badge { display: inline-block; padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 16px; }
+.badge-good { background: var(--good); color: #06210d; }
+.badge-bad { background: var(--bad); color: #2a0704; }
+
+.reveal h2 { font-size: 28px; margin: 8px 0 2px; }
+.reveal .artist { font-size: 20px; color: var(--muted); }
+.reveal .year { font-size: 44px; font-weight: 800; color: var(--accent); margin: 6px 0; }
+.cover { width: 100%; max-width: 260px; aspect-ratio: 1; border-radius: 16px; object-fit: cover; margin: 10px auto 4px; display: block; background: var(--card2); }
+
+.audio-bar { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.progress { flex: 1; height: 8px; background: var(--card2); border-radius: 4px; overflow: hidden; }
+.progress > i { display: block; height: 100%; width: 0; background: var(--accent); }
+
+.slot { width: 100%; min-height: 40px; margin: 6px 0; border: 1px dashed #4b3d33; border-radius: 10px; background: transparent; color: var(--muted); font-size: 14px; }
+.slot:active { background: var(--card2); }
+.slot-hint { font-size: 13px; color: var(--muted); margin: 0 0 2px; }
