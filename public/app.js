@@ -18,6 +18,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const songOf = (id) => byId.get(id);
 const $ = (sel) => app.querySelector(sel);
 const $$ = (sel) => [...app.querySelectorAll(sel)];
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 function save() {
   if (game) localStorage.setItem(STORE_KEY, JSON.stringify(game));
@@ -48,23 +49,42 @@ function startAudio() {
   audio.currentTime = 0;
   audio.play().catch(() => {});
 }
-audio.addEventListener('timeupdate', () => {
-  const bar = $('#pg');
-  if (bar && audio.duration) bar.style.width = `${Math.min(100, (audio.currentTime / audio.duration) * 100)}%`;
-  const pp = $('#pp');
-  if (pp) pp.textContent = audio.paused ? '▶' : '⏸';
-});
+function playOrReplay() {
+  if (audio.paused) audio.play().catch(() => {});
+  else {
+    audio.currentTime = 0;
+    audio.play().catch(() => {});
+  }
+}
 audio.addEventListener('error', () => {
   if (game?.phase === 'listening' && audio.dataset.songId === game.current) {
     skipToNext('Piesa nu are preview — o sărim.');
   }
 });
 
+// textul de stare audio + progress (fără re-render)
+setInterval(() => {
+  if (game?.phase !== 'listening') return;
+  const st = $('#audioStatus');
+  const pb = $('#playBtn');
+  const pg = $('#pg');
+  if (!st || !pb) return;
+  const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 30;
+  if (!audio.src || (audio.paused && audio.currentTime === 0)) {
+    st.textContent = 'Muzica nu a pornit — apasă pe buton';
+  } else {
+    st.textContent = `${audio.paused ? 'Pauză' : 'Se aude'} · ${mmss(audio.currentTime)} / ${mmss(dur)}`;
+  }
+  pb.textContent = audio.paused ? '▶  Ascultă piesa' : '↻  Reia de la început';
+  pb.className = audio.paused ? 'btn btn-big btn-primary' : 'btn';
+  if (pg) pg.style.width = `${Math.min(100, (audio.currentTime / dur) * 100)}%`;
+}, 400);
+
 // ---------- actions ----------
 function startGame() {
   try {
     game = R.createGame({ songs, names: tempNames, playlistShare: defaultPlaylistShare() });
-  } catch (e) {
+  } catch {
     flash = 'Nu am destule piese în pool.';
     render();
     return;
@@ -93,7 +113,10 @@ function skipToNext(msg) {
   game = R.skipUnavailable(game);
   save();
   render();
-  setTimeout(() => { flash = ''; nextSong(); }, 500);
+  setTimeout(() => {
+    flash = '';
+    nextSong();
+  }, 600);
 }
 function doLaunch() {
   if (!game || game.phase !== 'listening' || spinning) return;
@@ -117,9 +140,10 @@ function doLaunch() {
   }, 2000);
 }
 
-// ---------- render helpers ----------
-function timelinesHTML() {
+// ---------- componente ----------
+function scoreHTML(open = false) {
   if (!game) return '';
+  const sum = [0, 1].map((i) => `${esc(game.names[i])} ${game.timelines[i].length}/${R.WIN_CARDS}`).join(' · ');
   const rows = [0, 1].map((i) => {
     const cards = game.timelines[i]
       .map((id) => {
@@ -132,14 +156,17 @@ function timelinesHTML() {
       <div class="tl-cards">${cards}</div>
     </div>`;
   });
-  return `<div class="timelines">${rows.join('')}</div>`;
+  return `<details class="score"${open ? ' open' : ''}>
+    <summary>Scor: ${sum}</summary>
+    <div class="tl-box">${rows.join('')}</div>
+  </details>`;
 }
 
 function renderSetup() {
   app.innerHTML = `
     <div class="center">
       <h1>🎤 FlyMic</h1>
-      <p class="muted">Hitster Flying Mic cu muzica ta — ${songs.length} piese în pool</p>
+      <p class="muted">Hitster Flying Mic cu muzica ta · ${songs.length} piese</p>
     </div>
     ${flash ? `<p class="center muted">${esc(flash)}</p>` : ''}
     <div class="card">
@@ -147,8 +174,8 @@ function renderSetup() {
       <input type="text" id="n1" value="${esc(tempNames[0])}" maxlength="16">
       <label for="n2">Echipa 2</label>
       <input type="text" id="n2" value="${esc(tempNames[1])}" maxlength="16">
-      <button class="btn btn-primary btn-big" id="start">Împarte cardurile</button>
-      <p class="small muted">Fiecare echipă primește un card de start, cu anul vizibil. Echipa cu anul mai mic începe.</p>
+      <button class="btn btn-primary btn-big" id="start">Începe jocul</button>
+      <p class="small muted">Fiecare echipă primește o piesă de start cu anul vizibil. Primul la ${R.WIN_CARDS} piese ordonate corect câștigă.</p>
     </div>`;
   $('#start').onclick = () => {
     tempNames = [$('#n1').value.trim() || 'Echipa 1', $('#n2').value.trim() || 'Echipa 2'];
@@ -159,35 +186,30 @@ function renderSetup() {
 function renderIdle() {
   const round = Math.max(1, game.used.length - 1);
   app.innerHTML = `
-    <h2 class="center">Runda ${round}</h2>
+    ${scoreHTML()}
+    <p class="steps">Runda ${round}</p>
+    <h2 class="headline">Gata de o piesă nouă?</h2>
     ${flash ? `<p class="center muted">${esc(flash)}</p>` : ''}
-    ${timelinesHTML()}
-    <button class="btn btn-primary btn-big" id="next">🎤 Piesa următoare</button>`;
+    <button class="btn btn-primary btn-big" id="next">▶  Piesa următoare</button>
+    <p class="lead">Muzica pornește imediat. Cine o recunoaște apasă pe butonul de pe bază.</p>`;
   $('#next').onclick = nextSong;
 }
 
 function renderListening() {
-  const dur = audio.duration && Number.isFinite(audio.duration) ? '' : '';
   app.innerHTML = `
-    ${timelinesHTML()}
-    ${flash ? `<p class="center muted">${esc(flash)}</p>` : ''}
+    ${scoreHTML()}
+    <p class="steps">Pasul 1 din 5</p>
+    <h2 class="headline">Ascultă piesa</h2>
+    <p class="lead">Cine o recunoaște apasă pe butonul de pe bază.</p>
     <div class="card center">
-      <p class="muted small">Ascultă piesa. Cine o recunoaște apasă pe buton!</p>
-      <div class="audio-bar">
-        <button class="btn" id="pp" style="width:64px;flex:none">▶</button>
-        <div class="progress"><i id="pg"></i></div>
-        <button class="btn" id="re" style="width:64px;flex:none">↻</button>
-      </div>
-      <p class="muted small">${dur}clip de 30 de secunde · fără titlu, fără spoilere</p>
+      <div class="progress"><i id="pg"></i></div>
+      <p class="muted" id="audioStatus" style="margin:10px 0 0">…</p>
+      <button class="btn" id="playBtn">▶  Ascultă piesa</button>
     </div>
-    ${spinning ? `<div class="wheel bg-pink" id="wheel">ROZ</div>` : `<button class="btn btn-primary btn-big" id="launch">🎤 LANSAT!</button>`}
-    ${spinning ? '' : `<button class="btn btn-ghost" id="skip">Nimeni nu apasă — piesa următoare</button>`}`;
+    ${spinning ? `<div class="wheel bg-pink" id="wheel">ROZ</div>` : `<button class="btn btn-primary btn-big" id="launch">🎤  Am recunoscut — LANSAT!</button>`}
+    ${spinning ? '' : `<button class="btn btn-ghost" id="skip">Nimeni nu apasă → piesa următoare</button>`}`;
 
-  const pp = $('#pp');
-  if (pp) pp.textContent = audio.paused ? '▶' : '⏸';
-  if (pp) pp.onclick = () => (audio.paused ? audio.play().catch(() => {}) : audio.pause());
-  const re = $('#re');
-  if (re) re.onclick = () => { audio.currentTime = 0; audio.play().catch(() => {}); };
+  $('#playBtn').onclick = playOrReplay;
   const launch = $('#launch');
   if (launch) launch.onclick = doLaunch;
   const skip = $('#skip');
@@ -195,13 +217,16 @@ function renderListening() {
 }
 
 function renderCatch() {
+  const ch = R.CHALLENGES[game.colour];
   app.innerHTML = `
-    ${timelinesHTML()}
-    <div class="wheel bg-${game.colour}" id="colourBox">${LABELS[game.colour]}</div>
-    <h2 class="center">Cine a prins microfonul?</h2>
+    ${scoreHTML()}
+    <p class="steps">Pasul 2 din 5</p>
+    <h2 class="headline">Cine a prins microfonul?</h2>
+    <p class="center"><span class="pill bg-${game.colour}">${LABELS[game.colour]}</span></p>
+    <p class="lead">Culoarea bazei → provocarea: <b>${esc(ch.label)}</b></p>
     <button class="btn btn-big" data-team="0">${esc(game.names[0])}</button>
     <button class="btn btn-big" data-team="1">${esc(game.names[1])}</button>
-    <button class="btn btn-ghost" id="miss">A căzut microfonul — reia</button>`;
+    <button class="btn btn-ghost" id="miss">A căzut microfonul — reia lansarea</button>`;
   $$('[data-team]').forEach((b) => {
     b.onclick = () => {
       game = R.catchBy(game, Number(b.dataset.team));
@@ -220,33 +245,44 @@ function renderChallenge() {
   const ch = R.CHALLENGES[game.colour];
   const second = game.attempts === 2;
   app.innerHTML = `
-    ${timelinesHTML()}
+    ${scoreHTML()}
+    <p class="steps">Pasul 3 din 5</p>
+    <h2 class="headline">${second ? `A doua șansă: ${esc(game.names[game.answering])}` : `Răspunde: ${esc(game.names[game.answering])}`}</h2>
     <div class="chal bg-${game.colour}">
       <div class="lbl">${esc(ch.label)}</div>
       <div class="hint">${esc(ch.hint)}</div>
     </div>
-    <p class="center muted">${second ? 'A doua șansă' : 'Răspunde'}: <b>${esc(game.names[game.answering])}</b></p>
-    ${game.colour === 'yellow' ? `<button class="btn" id="pause">⏸ Pauză muzică</button>` : ''}
+    ${game.colour === 'yellow' ? `<button class="btn" id="pause">⏸  Pauză muzică</button>` : ''}
     <div class="row">
-      <button class="btn btn-good" id="ok">✅ Corect</button>
-      <button class="btn btn-bad" id="no">❌ Greșit</button>
+      <button class="btn btn-good" id="ok">✅  Corect</button>
+      <button class="btn btn-bad" id="no">❌  Greșit</button>
     </div>`;
   if (game.colour === 'yellow') $('#pause').onclick = () => audio.pause();
-  $('#ok').onclick = () => { game = R.answer(game, true); save(); render(); };
-  $('#no').onclick = () => { game = R.answer(game, false); save(); render(); };
+  $('#ok').onclick = () => {
+    game = R.answer(game, true);
+    save();
+    render();
+  };
+  $('#no').onclick = () => {
+    game = R.answer(game, false);
+    save();
+    render();
+  };
 }
 
 function renderPlace() {
   const team = game.placementTeam;
   if (!placeReady) {
     app.innerHTML = `
-      ${timelinesHTML()}
-      <div class="card center">
-        <h2>Dă telefonul echipei ${esc(game.names[team])}</h2>
-        <p class="muted">Fără să se uite la titlu — doar la anii de pe timeline!</p>
-        <button class="btn btn-primary btn-big" id="ready">Gata → alege poziția</button>
-      </div>`;
-    $('#ready').onclick = () => { placeReady = true; render(); };
+      ${scoreHTML()}
+      <p class="steps">Pasul 4 din 5</p>
+      <h2 class="headline">Dă telefonul echipei ${esc(game.names[team])}</h2>
+      <p class="lead">Doar ei aleg locul piesei pe timeline — nimeni nu vede titlul încă.</p>
+      <button class="btn btn-primary btn-big" id="ready">Suntem gata →</button>`;
+    $('#ready').onclick = () => {
+      placeReady = true;
+      render();
+    };
     return;
   }
   const tl = game.timelines[team];
@@ -260,7 +296,9 @@ function renderPlace() {
     }
   }
   app.innerHTML = `
-    <h2 class="center">Unde intră piesa? <span class="muted small">(${esc(game.names[team])})</span></h2>
+    <p class="steps">Pasul 4 din 5 · ${esc(game.names[team])}</p>
+    <h2 class="headline">Unde intră piesa?</h2>
+    <p class="lead">Apasă pe locul potrivit după anul piesei.</p>
     ${html}`;
   $$('[data-slot]').forEach((b) => {
     b.onclick = () => {
@@ -276,21 +314,22 @@ function renderRevealed() {
   const s = songOf(game.last.songId);
   const good = game.last.correct && game.last.placed;
   const msg = !game.last.correct
-    ? '❌ Nimeni nu a răspuns corect — cardul se aruncă'
+    ? 'Nimeni nu a răspuns corect'
     : game.last.placed
-      ? '✅ Corect — cardul intră pe timeline!'
-      : '❌ Poziție greșită — cardul se aruncă';
+      ? 'Poziție corectă — cardul rămâne!'
+      : 'Poziție greșită — cardul se aruncă';
   app.innerHTML = `
+    <p class="steps">Pasul 5 din 5</p>
+    <h2 class="headline">Rezultatul rundei</h2>
     <div class="card reveal center">
-      <span class="badge ${good ? 'badge-good' : 'badge-bad'}">${good ? 'Card câștigat' : 'Aruncat'}</span>
+      <span class="badge ${good ? 'badge-good' : 'badge-bad'}">${good ? '✅ ' : '❌ '}${msg}</span>
       <img class="cover" src="/api/art/${s.id}" alt="" onerror="this.style.display='none'">
       <h2>${esc(s.title)}</h2>
       <div class="artist">${esc(s.artist)}</div>
       <div class="year">${s.year}</div>
-      <p class="muted">${msg}</p>
     </div>
-    ${timelinesHTML()}
-    <button class="btn btn-primary btn-big" id="next">Runda următoare</button>`;
+    ${scoreHTML()}
+    <button class="btn btn-primary btn-big" id="next">Runda următoare →</button>`;
   $('#next').onclick = () => {
     game = R.nextRound(game);
     save();
@@ -302,9 +341,9 @@ function renderWon() {
   const s = game.last ? songOf(game.last.songId) : null;
   app.innerHTML = `
     <h1 class="center">🏆</h1>
-    <h2 class="center">${esc(game.names[game.winner])} câștigă!</h2>
+    <h2 class="headline">${esc(game.names[game.winner])} câștigă!</h2>
     ${s ? `<div class="card center"><b>${s.year}</b> · ${esc(s.title)} — ${esc(s.artist)}</div>` : ''}
-    ${timelinesHTML()}
+    ${scoreHTML(true)}
     <button class="btn btn-primary btn-big" id="newgame">Joc nou</button>`;
   $('#newgame').onclick = () => {
     game = null;
@@ -335,7 +374,7 @@ function render() {
     const data = await r.json();
     songs = data.songs;
     byId = new Map(songs.map((s) => [s.id, s]));
-  } catch (e) {
+  } catch {
     app.innerHTML = '<p class="center">Nu am putut încărca catalogul.</p>';
     return;
   }

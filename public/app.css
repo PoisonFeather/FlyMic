@@ -80,3 +80,15 @@ input[type=text] {
 .slot { width: 100%; min-height: 40px; margin: 6px 0; border: 1px dashed #4b3d33; border-radius: 10px; background: transparent; color: var(--muted); font-size: 14px; }
 .slot:active { background: var(--card2); }
 .slot-hint { font-size: 13px; color: var(--muted); margin: 0 0 2px; }
+
+/* v2: pași clari, un singur mesaj mare pe ecran */
+.steps { text-align: center; color: var(--muted); font-size: 13px; letter-spacing: 1.2px; text-transform: uppercase; margin: 6px 0 2px; }
+.headline { font-size: 30px; line-height: 1.15; text-align: center; margin: 4px 0 6px; }
+.lead { text-align: center; font-size: 18px; color: var(--muted); margin: 4px 0 14px; }
+.pill { display: inline-block; padding: 6px 16px; border-radius: 999px; font-weight: 800; font-size: 15px; letter-spacing: 1px; }
+details.score { background: var(--card); border-radius: 14px; padding: 10px 14px; margin: 0 0 14px; }
+details.score summary { cursor: pointer; font-size: 15px; color: var(--muted); list-style: none; display: flex; justify-content: space-between; align-items: center; }
+details.score summary::-webkit-details-marker { display: none; }
+details.score summary::after { content: '▾'; margin-left: 8px; }
+details.score[open] summary::after { content: '▴'; }
+.tl-box { margin-top: 8px; }

@@ -7,6 +7,7 @@ services:
       - "8901:8901"
     volumes:
       - /home/pi/.hermes/projects/flymic/data:/app/data
+      - /home/pi/.hermes/projects/flymic/public:/app/public:ro
     environment:
       - FLYMIC_DATA_DIR=/app/data
       - TZ=Europe/Bucharest
