@@ -65,8 +65,11 @@ npm run cad        # generează stl/*.stl + stl/report.json
 
 Piese: două jumătăți de microfon (~190 mm, cap elipsoid + buzunar de lest + guler pentru zăvor),
 baza cu tub de ghidaj, scaun de arc și fereastră de zăvor, piston, zăvor basculant și buton.
-Țintă de print: pat 220×220 mm, PLA/PETG, 0.2 mm, 4 pereți, 20% infill; capul microfonului primește
-un inel din spumă EVA.
+Jumătățile de microfon se aliniază cu 4 pini Ø1.8 și se lipesc (superglue / PC-ABS); zăvorul,
+levierul și butonul se montează cu șuruburi M3 sau adeziv în fereastra bazei. Capul microfonului
+primește inelul din spumă EVA (șablonul `mic_head_ring.stl`).
+Țintă de print: pat 220×220 mm, PLA/PETG, 0.2 mm, 4 pereți, 20% infill. Lest: ~10 monede sau
+4–6 piulițe M8 în buzunarul de la baza microfonului (total ~130 g).
 
 **Arc de compresie** (de la magazin de piese): OD 36–40 mm, sârmă 1.8–2.2 mm, L liber 140–160 mm,
 ~10–14 spire, k ≈ 250–320 N/m. Cu microfon de ~130 g și ~100 mm compresie → sare ~0.8 m.
