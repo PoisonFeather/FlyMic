@@ -1,5 +1,7 @@
 node_modules/
-data/
+data/*
 !data/.gitkeep
+!data/overrides.json
+!data/playlist.json
 .env
 .superpowers/
