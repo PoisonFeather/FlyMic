@@ -1,0 +1,17 @@
+{
+  "name": "flymic",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.mjs",
+    "test": "node --test test/",
+    "pool": "node scripts/build-pool.mjs",
+    "cad": "node scripts/cad.mjs"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "@jscad/modeling": "^2.12.4",
+    "@jscad/stl-serializer": "^2.1.21"
+  }
+}
