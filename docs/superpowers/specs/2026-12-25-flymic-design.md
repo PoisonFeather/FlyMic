@@ -88,10 +88,21 @@ numește `FlyMic` (Hitster e marcă Jumbo; nu folosim numele în cod/UI).
   - sursa 1: `hitster-db.json` (download de la
     `https://dealwirth.github.io/hitster-web/hitster-db.json`, sursa primară
     `hitster.jumboplay.com/hitster-assets/gameset_database.json`) → 2 612 piese.
-  - sursa 2: playlistul Andrei (link public) → `title, artist, album, releaseDate, audioPreview`.
+  - sursa 2: playlistul Andrei (link public Spotify sau Apple Music) → `title, artist, album,
+    releaseDate, audioPreview` (Spotify: JSON-ul embed; Apple Music: JSON-LD-ul paginii
+    `music.apple.com` + `attributes.releaseDate` / `attributes.artistName`). Ambele fără cheie.
   - normalizare: `{id, title, artist, year, group:true|false, art, spotifyId?, source}`;
     dedupe pe `slug(title)+slug(artist)`; filtru an 1950–2026.
   - pentru playlist: an + group din MusicBrainz/iTunes, cache în `data/resolved.json`.
+  - **igienizare metadate (obligatoriu)**: `hitster-db` are greșeli vizibile (`group=true`
+    pentru Michael Jackson / Elvis, `group=false` pentru Blondie, an 1951 la „Make It Easy on
+    Yourself"). `scripts/enrich.mjs` cere MusicBrainz pentru tot pool-ul (1 req/s, cache în
+    `data/enrichment.json`): `group` = artist type (Group vs Person; >1 artist = grupă),
+    `year` = earliest `first-release-date`; precedență MusicBrainz > hitster-db; corecții
+    manuale în `data/overrides.json`.
+  - surse ponderate: în Setup, slider „cât din joc să fie playlistul tău" (0–100%; default 50%
+    dacă playlistul are ≥ 100 piese, altfel proporțional cu mărimea lui). Pool-ul Hitster +
+    playlistul formează două urne separate din care se trage conform ponderii.
 - Catalogul e imutabil la runtime; se poate rula re-importul oricând (suprapune pool-ul).
 
 ### 7.2 Preview audio (`server/preview.mjs`)
@@ -107,12 +118,16 @@ numește `FlyMic` (Hitster e marcă Jumbo; nu folosim numele în cod/UI).
 
 State `{phase, teams:[{name, timeline:[cardId]}], deck:[], used:[], current, colour, catcher, attempts}`.
 
-- Setup: 2 echipe; fiecare trage o piesă de start (anul vizibil); echipa cu anul mai mic „are
-  prioritatea" (începe prima). Timeline-ul = listă ordonată crescător după `year`.
+- Setup: 2 echipe; fiecare trage o piesă de start (anul vizibil); echipa cu anul mai mic are
+  prioritatea și începe ca **DJ** (ține consola în prima rundă). Timeline-ul = listă ordonată
+  crescător după `year`. **Cardul de start contează la 8** → fiecare echipă are nevoie de 7
+  plasări corecte.
 - Rundă:
   1. `draw` — piesă random din `deck` (nefolosită); pornește preview-ul; identitate ascunsă.
-  2. `launch` — apăsarea fizică a butonului din bază se înregistrează în app: buton mare
-     „🎤 Lansat"; se invârte roata de culori ~2s și se oprește pe una (uniform random din 4).
+  2. `launch` — DJ-ul apasă butonul mare „🎤 Lansat" în același moment cu butonul fizic de pe
+     bază; roata de culori se invârte ~2s cât e microfonul în aer și se oprește pe o culoare
+     înainte de „Cine a prins?" (uniform random din 4, seed-uit pentru teste). Muzica continuă
+     până la `answer`; la provocarea galben, app-ul pune pe pauză clipul înainte de a cânta.
   3. `catch` — se alege echipa care a prins microfonul.
   4. `challenge` — culoarea:
      - roz = titlul piesei
@@ -124,12 +139,18 @@ State `{phase, teams:[{name, timeline:[cardId]}], deck:[], used:[], current, col
   6. `place` — echipa câștigătoare alege poziția pe timeline (slot între carduri); abia apoi
      se dezvăluie anul + titlul + artistul. Poziția e corectă dacă anii rămân ne-descrescători;
      la an egal, atât înainte cât și după e corect. Greșit → cardul se aruncă.
-  7. Victorie: primul la 8 carduri pe timeline.
+  7. Dacă microfonul nu e prins (cade pe masă/jos): aceeași piesă, se re-armează baza și se
+     reia `launch` (culoarea deja ieșită se păstrează). Dacă nimeni nu apasă butonul, DJ-ul
+     trage piesa următoare (regula din original).
+  8. Victorie: primul la 8 carduri pe timeline.
 
 ### 7.4 UI (`public/`, o pagină, mobile-first)
 
 - Temă închisă (charcoal) cu accente calde, contrast mare, butoane mari (ecranul se vede de pe
   toată masa): Acasă → Setup echipe → Joc → Reveal → Victorie.
+- Consola e un singur telefon, ținut de DJ sau pasat: la `place` există ecranul „Dă telefonul
+  echipei" care arată DOAR timeline-ul + sloturile de inserare (fără titlu/artist/an), apoi
+  „Dezvăluie".
 - Acasă: statistici pool, „Joc nou". Setup: nume echipe, „Împarte cardurile".
 - Joc: card curent mare (fără titlu), player audio (play/pause/replay 30s), buton
   „🎤 Lansat", rotativă culori, „Cine a prins?" (2 butoane), card provocare, „Corect/Greșit",
@@ -163,6 +184,9 @@ State `{phase, teams:[{name, timeline:[cardId]}], deck:[], used:[], current, col
      k=204 N/m fără pierderi, ×1.35 pierderi ≈ 275 N/m; Fmax ≈ 20–28 N).
 - Siguranță: toate piesele zburătoare < 150 g, cap moale, fără colțuri; se printează PLA/PETG,
   0.2 mm, 4 pereți, 20% infill. Se armează apăsând microfonul în bază până face click.
+- Țintă de print: pat 220×220×250 (Ender 3 / Prusa MK3, 0.4 mm); toate piesele încap pe pat
+  așa; capul microfonului primește inel din spumă EVA decupat (TPU opțional), deci nu e
+  nevoie de material flexibil.
 - Verificare: STL-urile exportate + script care raportează bounding box/volum/solid; test de
   print (fit arc/zăvor) după prima piesă.
 
