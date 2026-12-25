@@ -1,0 +1,173 @@
+// Motorul de reguli FlyMic — funcții pure, partajate între teste (Node) și browser.
+export const COLOURS = ['pink', 'blue', 'green', 'yellow'];
+export const WIN_CARDS = 8;
+
+export const CHALLENGES = {
+  pink: { label: 'Titlul piesei', hint: 'Spune titlul piesei' },
+  blue: { label: 'Artistul / trupa', hint: 'Spune numele artistului sau al trupei' },
+  green: { label: 'Solo sau grupă?', hint: 'Solo artist sau grupă? (duet/feat = grupă)' },
+  yellow: { label: 'Cântă sau fredonează', hint: 'Oprește muzica. Cântă o parte recognoscibilă sau fredonează ~5s' },
+};
+
+const clone = (s) => structuredClone(s);
+const yearOf = (songs, id) => songs.find((s) => s.id === id)?.year;
+
+function pickUnused(songs, used, rng, urn) {
+  let pool = songs.filter((s) => !used.includes(s.id));
+  if (urn === 'playlist') pool = pool.filter((s) => s.source === 'playlist');
+  if (urn === 'hitster') pool = pool.filter((s) => s.source !== 'playlist');
+  if (pool.length === 0) return null;
+  const i = Math.min(pool.length - 1, Math.floor(rng() * pool.length));
+  return pool[i];
+}
+
+/** Creează o partidă nouă: două carduri de start (anul vizibil), prioritate = anul mai mic. */
+export function createGame({ songs, rng = Math.random, names = ['Echipa 1', 'Echipa 2'], playlistShare = 0 }) {
+  const first = pickUnused(songs, [], rng, null);
+  if (!first) throw new Error('deck empty');
+  const second = pickUnused(songs, [first.id], rng, null);
+  if (!second) throw new Error('deck too small');
+  const priority = first.year <= second.year ? 0 : 1;
+  return {
+    phase: 'idle',
+    names: [names[0] || 'Echipa 1', names[1] || 'Echipa 2'],
+    timelines: [[first.id], [second.id]],
+    priority,
+    current: null,
+    used: [first.id, second.id],
+    colour: null,
+    catcher: null,
+    answering: null,
+    attempts: 0,
+    placementTeam: null,
+    last: null,
+    winner: null,
+    playlistShare,
+  };
+}
+
+/** Trage piesa următoare (nefolosită). Respectă playlistShare cât timp urna are piese. */
+export function drawSong(state, songs, rng = Math.random) {
+  if (state.phase !== 'idle') throw new Error(`drawSong: fază greșită (${state.phase})`);
+  let pick = null;
+  const share = Number(state.playlistShare) || 0;
+  if (share > 0 && share < 1) {
+    const hasPlaylist = songs.some((s) => s.source === 'playlist' && !state.used.includes(s.id));
+    const hasHitster = songs.some((s) => s.source !== 'playlist' && !state.used.includes(s.id));
+    if (hasPlaylist && hasHitster) pick = pickUnused(songs, state.used, rng, rng() < share ? 'playlist' : 'hitster');
+  } else if (share >= 1) {
+    pick = pickUnused(songs, state.used, rng, 'playlist') ?? pickUnused(songs, state.used, rng, 'hitster');
+  }
+  if (!pick) pick = pickUnused(songs, state.used, rng, null);
+  if (!pick) throw new Error('deck empty');
+  const next = clone(state);
+  next.current = pick.id;
+  next.used.push(pick.id);
+  next.colour = null;
+  next.catcher = null;
+  next.answering = null;
+  next.attempts = 0;
+  next.placementTeam = null;
+  next.last = null;
+  next.phase = 'listening';
+  return next;
+}
+
+/** Piesa curentă nu are preview: rămâne folosită, întoarce la idle. */
+export function skipUnavailable(state) {
+  const next = clone(state);
+  next.current = null;
+  next.phase = 'idle';
+  return next;
+}
+
+/** Microfonul pleacă: se alege (sau se păstrează, la re-lansare) culoarea. */
+export function launch(state, rng = Math.random) {
+  if (state.phase !== 'listening') throw new Error(`launch: fază greșită (${state.phase})`);
+  const next = clone(state);
+  if (!next.colour) next.colour = COLOURS[Math.min(COLOURS.length - 1, Math.floor(rng() * COLOURS.length))];
+  next.phase = 'catch';
+  return next;
+}
+
+export function missedCatch(state) {
+  if (state.phase !== 'catch') throw new Error(`missedCatch: fază greșită (${state.phase})`);
+  const next = clone(state);
+  next.phase = 'listening';
+  return next; // păstrează colour
+}
+
+export function catchBy(state, teamIndex) {
+  if (state.phase !== 'catch') throw new Error(`catchBy: fază greșită (${state.phase})`);
+  const next = clone(state);
+  next.catcher = teamIndex;
+  next.answering = teamIndex;
+  next.attempts = 1;
+  next.phase = 'challenge';
+  return next;
+}
+
+export function answer(state, correct) {
+  if (state.phase !== 'challenge') throw new Error(`answer: fază greșită (${state.phase})`);
+  const next = clone(state);
+  if (correct) {
+    next.placementTeam = next.answering;
+    next.phase = 'place';
+    return next;
+  }
+  if (next.attempts === 1) {
+    next.attempts = 2;
+    next.answering = 1 - next.answering;
+    return next;
+  }
+  next.placementTeam = null;
+  next.last = { songId: next.current, correct: false, placed: false };
+  next.phase = 'revealed';
+  return next;
+}
+
+/** E validă inserarea piesei curente la slotIndex în timeline-ul echipei care plasează? */
+export function validSlot(state, songs, slotIndex) {
+  if (!Number.isInteger(slotIndex) || slotIndex < 0) return false;
+  const team = state.placementTeam;
+  if (team !== 0 && team !== 1) return false;
+  const timeline = state.timelines[team];
+  if (slotIndex > timeline.length) return false;
+  const year = yearOf(songs, state.current);
+  if (year == null) return false;
+  const prev = slotIndex > 0 ? yearOf(songs, timeline[slotIndex - 1]) : null;
+  const next = slotIndex < timeline.length ? yearOf(songs, timeline[slotIndex]) : null;
+  if (prev != null && prev > year) return false;
+  if (next != null && next < year) return false;
+  return true;
+}
+
+export function place(state, songs, slotIndex) {
+  if (state.phase !== 'place') throw new Error(`place: fază greșită (${state.phase})`);
+  const next = clone(state);
+  const team = next.placementTeam;
+  const ok = validSlot(next, songs, slotIndex);
+  if (ok) next.timelines[team].splice(slotIndex, 0, next.current);
+  next.last = { songId: next.current, correct: true, placed: ok };
+  if (ok && next.timelines[team].length >= WIN_CARDS) {
+    next.phase = 'won';
+    next.winner = team;
+  } else {
+    next.phase = 'revealed';
+  }
+  return next;
+}
+
+export function nextRound(state) {
+  if (state.phase !== 'revealed') throw new Error(`nextRound: fază greșită (${state.phase})`);
+  const next = clone(state);
+  next.current = null;
+  next.colour = null;
+  next.catcher = null;
+  next.answering = null;
+  next.attempts = 0;
+  next.placementTeam = null;
+  next.last = null;
+  next.phase = 'idle';
+  return next;
+}
