@@ -11,19 +11,34 @@ const SAFE_ID = /^[a-z0-9_-]+$/i;
 export function createApp({ dataDir, songs, previewService }) {
   const app = express();
   app.disable('x-powered-by');
-  const byId = new Map(songs.map((s) => [s.id, s]));
+  let currentSongs = songs;
+  let byId = new Map();
+  let catalogBody = '';
+  let catalogGz = Buffer.alloc(0);
+
+  const rebuildCatalog = () => {
+    byId = new Map(currentSongs.map((s) => [s.id, s]));
+    catalogBody = JSON.stringify({
+      count: currentSongs.length,
+      songs: currentSongs.map(({ id, title, artist, year, group, art, source }) => ({ id, title, artist, year, group, art, source })),
+    });
+    catalogGz = gzipSync(Buffer.from(catalogBody));
+  };
+  rebuildCatalog();
+
+  // reîncărcare la cald a pool-ului (pool.json rescris pe host)
+  app.locals.reloadPool = (nextSongs) => {
+    currentSongs = nextSongs;
+    rebuildCatalog();
+  };
 
   app.get('/api/health', (req, res) => {
-    res.json({ ok: true, songs: songs.length });
+    res.json({ ok: true, songs: currentSongs.length });
   });
 
-  const catalogBody = JSON.stringify({
-    count: songs.length,
-    songs: songs.map(({ id, title, artist, year, group, art, source }) => ({ id, title, artist, year, group, art, source })),
-  });
-  const catalogGz = gzipSync(Buffer.from(catalogBody));
   app.get('/api/catalog', (req, res) => {
     res.set('Cache-Control', 'public, max-age=300');
+    res.set('Vary', 'Accept-Encoding');
     if (String(req.headers['accept-encoding'] ?? '').includes('gzip')) {
       res.set('Content-Type', 'application/json; charset=utf-8');
       res.set('Content-Encoding', 'gzip');
@@ -44,6 +59,10 @@ export function createApp({ dataDir, songs, previewService }) {
       res.set('Content-Type', r.mime || 'audio/mpeg');
       res.set('Cache-Control', 'public, max-age=86400');
       res.sendFile(path.resolve(r.file));
+      // prefetch în fundal pentru următoarele 3 piese (spec 7.2)
+      const idx = currentSongs.findIndex((s) => s.id === song.id);
+      const next3 = currentSongs.slice(idx + 1, idx + 4);
+      if (next3.length) setTimeout(() => previewService.prefetch(next3), 50);
     } catch {
       res.status(404).json({ error: 'unavailable' });
     }
@@ -61,6 +80,7 @@ export function createApp({ dataDir, songs, previewService }) {
       if (existsSync(file) && existsSync(meta)) {
         const { mime } = JSON.parse(await (await import('node:fs/promises')).readFile(meta, 'utf8'));
         res.set('Content-Type', mime);
+        res.set('Cache-Control', 'public, max-age=86400');
         return res.sendFile(path.resolve(file));
       }
       const r = await fetch(song.art, { signal: AbortSignal.timeout(5000) });
@@ -71,6 +91,7 @@ export function createApp({ dataDir, songs, previewService }) {
       await writeFile(file, buf);
       await writeFile(meta, JSON.stringify({ mime }));
       res.set('Content-Type', mime);
+      res.set('Cache-Control', 'public, max-age=86400');
       res.sendFile(path.resolve(file));
     } catch {
       res.status(502).json({ error: 'art fetch' });

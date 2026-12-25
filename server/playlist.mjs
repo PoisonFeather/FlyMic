@@ -64,6 +64,11 @@ function yearOfDate(s) {
   return Number.isInteger(y) && y > 1800 ? y : null;
 }
 
+function appleIdFromUrl(u) {
+  const m = String(u ?? '').match(/\/song\/[^/]+\/(\d+)/) || String(u ?? '').match(/[?&]i=(\d+)/) || String(u ?? '').match(/\/album\/[^/]+\/(\d+)/);
+  return m ? m[1] : null;
+}
+
 /** Parsează pagina publică Apple Music (JSON-LD MusicPlaylist/MusicAlbum/ItemList). */
 export function parseAppleMusicPage(html) {
   const blocks = [...String(html).matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
@@ -86,11 +91,13 @@ export function parseAppleMusicPage(html) {
         const by = Array.isArray(t.byArtist) ? t.byArtist[0] : t.byArtist;
         const title = String(t.name ?? t.item?.name ?? '').trim();
         const artist = String(by?.name ?? t.item?.byArtist?.[0]?.name ?? '').trim();
-        if (!title || !artist) continue;
+        if (!title) continue;
         const albumObj = t.album ?? null;
         const album = typeof albumObj === 'string' ? albumObj : String(albumObj?.name ?? t.item?.album?.name ?? '').trim() || null;
         const date = t.datePublished ?? t.releaseDate ?? albumObj?.datePublished;
-        tracks.push({ title, artist, album, year: yearOfDate(date) });
+        const appleId = appleIdFromUrl(t.url ?? t['@id'] ?? t.item?.url ?? '');
+        if (!artist && !appleId) continue; // fără artist și fără id nu se poate rezolva
+        tracks.push({ title, artist, album, year: yearOfDate(date), appleId });
       }
       if (tracks.length) break;
     }

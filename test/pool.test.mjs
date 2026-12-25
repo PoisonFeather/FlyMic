@@ -33,3 +33,31 @@ test('buildPool: group din artistTypes, year din yearOverrides, overrides manual
   assert.ok(mine.id.startsWith('p-'));
   assert.equal(pool.filter(s => s.title === 'Duplicat').length, 1);
 });
+
+test('group: multi-artist = grupă, artistTypes peste raw, vot majoritar, heuristică, _artists, artistExtra', () => {
+  const catalog = { songs: [
+    { id: 'm1', title: 'Duet', artist: 'Daft Punk feat. Pharrell', year: 2001, group: false },
+    { id: 'm2', title: 'K1', artist: 'Korn', year: 1999, group: false },
+    { id: 'm3', title: 'K2', artist: 'Korn', year: 2000, group: true },
+    { id: 'm4', title: 'K3', artist: 'Korn', year: 2002, group: true },
+    { id: 'm5', title: 'Carp', artist: 'The Carpenters', year: 1970, group: false },
+    { id: 'm6', title: 'Slay', artist: 'Slayer', year: 1986, group: false },
+    { id: 'm7', title: 'Mad', artist: 'Madonna', year: 1984, group: true },
+    { id: 'm8', title: 'Suede1', artist: 'Suede', year: 1996, group: false },
+    { id: 'm9', title: 'Solo', artist: 'Ed Sheeran', year: 2017, group: true },
+  ] };
+  const pool = buildPool({
+    catalog,
+    artistTypes: { artists: { madonna: { group: false }, 'ed sheeran': { group: false } } },
+    artistExtra: { suede: { group: true } },
+    overrides: { _artists: { slayer: { group: true } } },
+  });
+  const g = Object.fromEntries(pool.map(s => [s.id, s.group]));
+  assert.equal(g.m1, true, 'feat → grupă');
+  assert.equal(g.m2, true, 'vot majoritar Korn');
+  assert.equal(g.m5, true, 'heuristica The');
+  assert.equal(g.m6, true, '_artists override');
+  assert.equal(g.m7, false, 'artistTypes peste raw');
+  assert.equal(g.m8, true, 'artistExtra');
+  assert.equal(g.m9, false, 'artistTypes solo');
+});

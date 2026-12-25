@@ -1,3 +1,16 @@
 {
-  "s0002": { "year": 1965, "note": "The Walker Brothers — Make It Easy on Yourself (original 1965, nu 1951)" }
+  "s0002": { "year": 1965, "note": "The Walker Brothers — Make It Easy on Yourself (original 1965, nu 1951)" },
+  "_artists": {
+    "korn": { "group": true },
+    "greta van fleet": { "group": true },
+    "rise against": { "group": true },
+    "dio": { "group": true },
+    "godsmack": { "group": true },
+    "stone sour": { "group": true },
+    "electric callboy": { "group": true },
+    "bullet for my valentine": { "group": true },
+    "alice cooper": { "group": true },
+    "papa roach": { "group": true },
+    "three days grace": { "group": true }
+  }
 }

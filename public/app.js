@@ -50,6 +50,10 @@ function startAudio() {
   audio.play().catch(() => {});
 }
 function playOrReplay() {
+  if (game?.current && audio.dataset.songId !== game.current) {
+    audio.dataset.songId = game.current;
+    audio.src = `/api/preview/${game.current}`;
+  }
   if (audio.paused) audio.play().catch(() => {});
   else {
     audio.currentTime = 0;
@@ -108,6 +112,8 @@ function nextSong() {
 }
 function skipToNext(msg) {
   if (!game) return;
+  clearTimeout(launchTimer);
+  spinning = false;
   flash = msg || '';
   stopAudio();
   game = R.skipUnavailable(game);
@@ -118,6 +124,7 @@ function skipToNext(msg) {
     nextSong();
   }, 600);
 }
+let launchTimer = null;
 function doLaunch() {
   if (!game || game.phase !== 'listening' || spinning) return;
   spinning = true;
@@ -131,9 +138,10 @@ function doLaunch() {
       wheel.textContent = LABELS[R.COLOURS[i]];
     }
   }, 140);
-  setTimeout(() => {
+  launchTimer = setTimeout(() => {
     clearInterval(t);
     spinning = false;
+    if (!game || game.phase !== 'listening') return; // între timp s-a sărit piesa
     game = R.launch(game);
     save();
     render();
@@ -209,6 +217,11 @@ function renderListening() {
     ${spinning ? `<div class="wheel bg-pink" id="wheel">ROZ</div>` : `<button class="btn btn-primary btn-big" id="launch">🎤  Am recunoscut — LANSAT!</button>`}
     ${spinning ? '' : `<button class="btn btn-ghost" id="skip">Nimeni nu apasă → piesa următoare</button>`}`;
 
+  // după reload în mijlocul rundei, audio nu are src: îl pregătim pentru butonul „Ascultă piesa”
+  if (game.current && audio.dataset.songId !== game.current) {
+    audio.dataset.songId = game.current;
+    audio.src = `/api/preview/${game.current}`;
+  }
   $('#playBtn').onclick = playOrReplay;
   const launch = $('#launch');
   if (launch) launch.onclick = doLaunch;
@@ -257,7 +270,10 @@ function renderChallenge() {
       <button class="btn btn-good" id="ok">✅  Corect</button>
       <button class="btn btn-bad" id="no">❌  Greșit</button>
     </div>`;
-  if (game.colour === 'yellow') $('#pause').onclick = () => audio.pause();
+  if (game.colour === 'yellow') {
+    audio.pause(); // regula: muzica se oprește înainte de a cânta/fredona
+    $('#pause').onclick = () => audio.pause();
+  }
   $('#ok').onclick = () => {
     game = R.answer(game, true);
     save();
@@ -326,6 +342,7 @@ function renderRevealed() {
       <img class="cover" src="/api/art/${s.id}" alt="" onerror="this.style.display='none'">
       <h2>${esc(s.title)}</h2>
       <div class="artist">${esc(s.artist)}</div>
+      <div class="muted" style="font-size:16px;margin-top:2px">${s.group ? '👥 Grupă' : '🎤 Solo artist'}</div>
       <div class="year">${s.year}</div>
     </div>
     ${scoreHTML()}
@@ -380,11 +397,27 @@ function render() {
   }
   game = load();
   if (game) {
-    const ids = [...game.timelines.flat(), ...(game.current ? [game.current] : [])];
-    if (ids.some((id) => !byId.has(id))) {
+    let ok = false;
+    try {
+      ok =
+        Array.isArray(game.timelines) &&
+        game.timelines.length === 2 &&
+        game.timelines.every((t) => Array.isArray(t)) &&
+        Array.isArray(game.used) &&
+        Array.isArray(game.names) &&
+        game.names.length === 2;
+      if (ok) {
+        const ids = [...game.timelines.flat(), ...(game.current ? [game.current] : [])];
+        ok = ids.every((id) => byId.has(id));
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
       game = null;
       save();
     }
   }
   render();
+  if (game?.phase === 'listening') startAudio();
 })();

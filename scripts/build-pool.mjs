@@ -55,10 +55,11 @@ for (const [name, url] of Object.entries(SOURCES)) files[name] = await fetchSour
 const catalog = await readJson(files['catalog.json']);
 const artistTypes = await readJson(files['artist-types.json'], { artists: {} });
 const yearOverrides = await readJson(files['year-overrides.json'], { songs: {} });
+const artistExtra = await readJson(path.join(DATA, 'src', 'artist-types-extra.json'), {});
 const overrides = await readJson(path.join(DATA, 'overrides.json'), {});
 const playlist = await readJson(path.join(DATA, 'playlist.json'), []);
 
-const pool = buildPool({ catalog, artistTypes, yearOverrides, overrides, playlist });
+const pool = buildPool({ catalog, artistTypes, artistExtra, yearOverrides, overrides, playlist });
 await writeFile(path.join(DATA, 'pool.json'), JSON.stringify(pool));
 
 const bySource = pool.reduce((acc, s) => ((acc[s.source] = (acc[s.source] ?? 0) + 1), acc), {});

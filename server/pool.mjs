@@ -28,6 +28,18 @@ export function normalizeArtist(s) {
 
 const dedupeKey = (title, artist) => `${normalizeTitle(title)}|${normalizeArtist(artist)}`;
 
+/** Mai mulți interpreți în câmpul artist (feat./&/duet) → conform regulilor, e „grupă". */
+export function looksMultiArtist(artist) {
+  return /,|&|\+|\band\b|\bfeat\b|\bft\.?\b|\bvs\.?\b|\sx\s/i.test(String(artist ?? ''));
+}
+
+/** Heuristică prudentă pentru artiști fără date: „The X", trupe cu sufix cunoscut. */
+export function looksLikeGroup(artist) {
+  const n = normalizeArtist(artist);
+  if (/^(the|les|los|las|die|de)\s/.test(n)) return true;
+  return /\b(band|orchestra|choir|chorus|quartet|quintet|trio|ensemble|collective|crew|brothers|sisters|boys|all stars|experience|gang|mob|family)\b/.test(n);
+}
+
 function playlistId(title, artist) {
   const h = createHash('sha1').update(dedupeKey(title, artist)).digest('hex');
   return `p-${h.slice(0, 10)}`;
@@ -53,11 +65,23 @@ function toSong(entry, source) {
  * @param {{catalog:{songs:object[]}, artistTypes:{artists?:object}, yearOverrides:{songs?:object}, overrides?:object, playlist?:object[]}} src
  * @returns {object[]}
  */
-export function buildPool({ catalog, artistTypes = {}, yearOverrides = {}, overrides = {}, playlist = [] }) {
+export function buildPool({ catalog, artistTypes = {}, artistExtra = {}, yearOverrides = {}, overrides = {}, playlist = [] }) {
   const artists = artistTypes.artists ?? {};
   const yearOv = yearOverrides.songs ?? {};
+  const artistOv = overrides._artists ?? {};
   const seen = new Set();
   const out = [];
+
+  // voturi per artist din datele sursă (raw.group poate fi inconsistent)
+  const votes = new Map();
+  for (const raw of catalog?.songs ?? []) {
+    if (!raw?.artist) continue;
+    const k = normalizeArtist(raw.artist);
+    const v = votes.get(k) ?? { t: 0, f: 0 };
+    if (raw.group) v.t++;
+    else v.f++;
+    votes.set(k, v);
+  }
 
   for (const raw of catalog?.songs ?? []) {
     if (!raw?.id || !raw.title || !raw.artist) continue;
@@ -66,34 +90,35 @@ export function buildPool({ catalog, artistTypes = {}, yearOverrides = {}, overr
     const artKey = normalizeArtist(raw.artist);
     const ov = overrides[raw.id] ?? {};
     const at = artists[artKey];
-    const year = Number(ov.year ?? yearOv[key] ?? raw.year);
-    const group = Boolean(ov.group ?? at?.group ?? raw.group);
-    if (!Number.isInteger(year) || year < YEAR_MIN || year > YEAR_MAX) continue;
+    const ex = artistExtra[artKey];
+    const yr = Number(ov.year ?? yearOv[key] ?? raw.year);
+    const v = votes.get(artKey);
+    let group;
+    if (ov.group !== undefined) group = Boolean(ov.group);
+    else if (artistOv[artKey]?.group !== undefined) group = Boolean(artistOv[artKey].group);
+    else if (looksMultiArtist(raw.artist)) group = true;
+    else if (at?.group !== undefined) group = Boolean(at.group);
+    else if (ex?.group !== undefined) group = Boolean(ex.group);
+    else if (looksLikeGroup(raw.artist)) group = true;
+    else if (v && v.t !== v.f) group = v.t > v.f;
+    else group = Boolean(raw.group);
+    if (!Number.isInteger(yr) || yr < YEAR_MIN || yr > YEAR_MAX) continue;
     seen.add(key);
-    out.push(toSong({ ...raw, year, group }, 'hitster'));
+    out.push(toSong({ ...raw, year: yr, group }, 'hitster'));
   }
 
   for (const raw of playlist ?? []) {
     if (!raw?.title || !raw?.artist) continue;
     const key = dedupeKey(raw.title, raw.artist);
     if (seen.has(key)) continue;
-    const year = Number(raw.year);
-    if (!Number.isInteger(year) || year < YEAR_MIN || year > YEAR_MAX) continue;
     const id = raw.id ?? playlistId(raw.title, raw.artist);
     const ov = overrides[id] ?? {};
+    const year = Number(ov.year ?? raw.year);
+    if (!Number.isInteger(year) || year < YEAR_MIN || year > YEAR_MAX) continue;
+    const artKey = normalizeArtist(raw.artist);
+    const group = Boolean(ov.group ?? artistOv[artKey]?.group ?? (looksMultiArtist(raw.artist) ? true : raw.group ?? false));
     seen.add(key);
-    out.push(
-      toSong(
-        {
-          ...raw,
-          id,
-          year: Number(ov.year ?? year),
-          group: Boolean(ov.group ?? raw.group ?? false),
-          art: raw.art ?? null,
-        },
-        'playlist',
-      ),
-    );
+    out.push(toSong({ ...raw, id, year, group, art: raw.art ?? null }, 'playlist'));
   }
 
   out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

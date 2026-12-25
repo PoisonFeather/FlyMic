@@ -5,7 +5,7 @@ import path from 'node:path';
 const DEFAULTS = {
   deezerBase: 'https://api.deezer.com',
   itunesBase: 'https://itunes.apple.com',
-  timeoutMs: 5000,
+  timeoutMs: 3000,
   minScore: 0.55,
 };
 

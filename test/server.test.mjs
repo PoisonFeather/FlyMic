@@ -83,3 +83,20 @@ test('art lipsă → 404', async () => {
     assert.deepEqual(await r.json(), { error: 'noart' });
   });
 });
+
+test('reloadPool încarcă catalogul nou la cald', async () => {
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), 'flymic-srv-'));
+  const app = createApp({ dataDir, songs, previewService: { resolve: async () => ({ available: false }), prefetch() {} } });
+  const srv = app.listen(0, '127.0.0.1');
+  await new Promise((r) => srv.once('listening', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    assert.equal((await (await fetch(`${base}/api/health`)).json()).songs, 2);
+    app.locals.reloadPool([...songs, { id: 's3', title: 'Nou', artist: 'Z', year: 2001, group: false, art: null, deezerId: null, isrc: null, source: 'hitster' }]);
+    assert.equal((await (await fetch(`${base}/api/health`)).json()).songs, 3);
+    const cat = await (await fetch(`${base}/api/catalog`)).json();
+    assert.equal(cat.count, 3);
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
+});
