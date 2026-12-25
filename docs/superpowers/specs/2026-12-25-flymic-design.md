@@ -85,21 +85,20 @@ numește `FlyMic` (Hitster e marcă Jumbo; nu folosim numele în cod/UI).
 ### 7.1 Catalog și pool (`server/pool.mjs`, `data/pool.json`)
 
 - `scripts/build-pool.mjs`:
-  - sursa 1: `hitster-db.json` (download de la
-    `https://dealwirth.github.io/hitster-web/hitster-db.json`, sursa primară
-    `hitster.jumboplay.com/hitster-assets/gameset_database.json`) → 2 612 piese.
+  - sursa 1: `catalog.json` din repo-ul open-source `Dealwirth/hitster-web` (4 860 piese:
+    `id, title, artist, year, genre, group, deezerId, spotifyId, isrc, art, album`) +
+    `artist-types.json` (1 306 artiști cu `group` din Hitster oficial + MusicBrainz) +
+    `year-overrides.json`. Download la build, cache în `data/src/`.
   - sursa 2: playlistul Andrei (link public Spotify sau Apple Music) → `title, artist, album,
     releaseDate, audioPreview` (Spotify: JSON-ul embed; Apple Music: JSON-LD-ul paginii
     `music.apple.com` + `attributes.releaseDate` / `attributes.artistName`). Ambele fără cheie.
-  - normalizare: `{id, title, artist, year, group:true|false, art, spotifyId?, source}`;
+  - normalizare: `{id, title, artist, year, group:true|false, art, deezerId?, isrc?, source}`;
     dedupe pe `slug(title)+slug(artist)`; filtru an 1950–2026.
-  - pentru playlist: an + group din MusicBrainz/iTunes, cache în `data/resolved.json`.
-  - **igienizare metadate (obligatoriu)**: `hitster-db` are greșeli vizibile (`group=true`
-    pentru Michael Jackson / Elvis, `group=false` pentru Blondie, an 1951 la „Make It Easy on
-    Yourself"). `scripts/enrich.mjs` cere MusicBrainz pentru tot pool-ul (1 req/s, cache în
-    `data/enrichment.json`): `group` = artist type (Group vs Person; >1 artist = grupă),
-    `year` = earliest `first-release-date`; precedență MusicBrainz > hitster-db; corecții
-    manuale în `data/overrides.json`.
+  - **igienizare metadate**: `group` se ia per artist din `artist-types.json` (rezolvă
+    Michael Jackson / Elvis / Blondie etc. din datele Hitster); `year` din catalog + 
+    `year-overrides.json`; corecții manuale în `data/overrides.json` (`id → {year?, group?}`).
+    `scripts/enrich.mjs` (MusicBrainz, 1 req/s, cache) rămâne pentru piesele din playlistul
+    personal care nu au an/group.
   - surse ponderate: în Setup, slider „cât din joc să fie playlistul tău" (0–100%; default 50%
     dacă playlistul are ≥ 100 piese, altfel proporțional cu mărimea lui). Pool-ul Hitster +
     playlistul formează două urne separate din care se trage conform ponderii.
@@ -107,12 +106,16 @@ numește `FlyMic` (Hitster e marcă Jumbo; nu folosim numele în cod/UI).
 
 ### 7.2 Preview audio (`server/preview.mjs`)
 
-- `GET /api/preview/:songId` → fie `audio/mp4` (m4a 30s) din cache `data/previews/<hash>.m4a`.
-- Rezolvare (dacă nu e în cache): iTunes Search `term=<artist title>&entity=song&limit=5` →
-  alegerea celui mai bun rezultat (potrivire titlu + artist) → descarcă `previewUrl`;
-  fallback Deezer search. Timeout 3s; eșec → `{unavailable:true}` → jocul trage altă piesă.
+- `GET /api/preview/:songId` → audio 30s din cache `data/previews/<songId>.<ext>`.
+- Rezolvare (dacă nu e în cache):
+  1. dacă piesa are `deezerId` → `https://api.deezer.com/track/<id>` → `preview` (mp3 30s);
+  2. fallback iTunes Search `term=<artist title>&entity=song&limit=5` → cel mai bun rezultat
+     (potrivire titlu + artist) → `previewUrl` (m4a 30s);
+  3. fallback Deezer search după nume.
+  Timeout 3s; eșec → `{unavailable:true}` → jocul trage altă piesă. Rezultatele negative se
+  țin minte în cache (`data/previews/<id>.json` cu `{mime, source, matched}`).
 - Prefetch: la fiecare `draw`, serverul rezolvă clipul curent și următoarele 3 (background).
-- `previews` pornesc de la ~0s din clip (iTunes taie refrenul — OK pentru recunoaștere).
+- Previews pornesc la ~0s din clip (Deezer/iTunes taie refrenul — OK pentru recunoaștere).
 
 ### 7.3 Motorul de reguli (`public/js/rules.mjs`, pur, testat)
 
@@ -198,7 +201,7 @@ State `{phase, teams:[{name, timeline:[cardId]}], deck:[], used:[], current, col
 - Smoke UI cu browser (telefon viewport): o partidă completă cu screenshot.
 - Flux de lucru: implementez + testez, apoi deleg reviewer subagent (skill code-review-loop).
 - Criterii de acceptanță:
-  1. pool ≥ 2 600 piese cu an + group; playlistul Andrei inclus.
+  1. pool ≥ 4 800 piese cu an + group; playlistul Andrei inclus (când vine linkul).
   2. rundă completă funcțională în browser pe telefon (draw → launch → culoare → prindere →
      provocare → plasare → reveal), fără spoilere.
   3. preview audio se aude din server (cache) fără cont, < 1.5s la a doua ascultare.
