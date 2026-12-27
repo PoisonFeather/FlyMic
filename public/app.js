@@ -191,7 +191,13 @@ document.addEventListener('click', (e) => {
   const btn = e.target.closest ? e.target.closest('.js-help') : null;
   if (btn && helpDlg) { e.preventDefault(); if (!helpDlg.open) helpDlg.showModal(); }
 });
-if (helpDlg) helpDlg.addEventListener('click', (e) => { if (e.target === helpDlg) helpDlg.close(); });
+if (helpDlg) {
+  helpDlg.addEventListener('click', (e) => {
+    if (e.target !== helpDlg) return;
+    const r = helpDlg.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) helpDlg.close();
+  });
+}
 
 // ---------- actions ----------
 function startGame() {
@@ -391,6 +397,7 @@ function wireLobby() {
     names.forEach((nm, i) => teams[i % n].push(nm));
     tempNames = teams.map((t, i) => t[0] || `Echipa ${i + 1}`);
     tempCount = n;
+    saveSetup();
     try { await fetch(`/api/room/${lobby.code}/teams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ teams }) }); } catch {}
     flash = `Echipe: ${teams.map((t, i) => `${tempNames[i]} (${t.join(', ')})`).join(' · ')}`;
     renderSetup();
@@ -429,6 +436,7 @@ function wireRestart() {
 }
 
 function renderSetup() {
+  const optsOpen = !!app.querySelector('details.options[open]');
   const inputs = [...Array(tempCount).keys()]
     .map((i) => `<label for="n${i}">Echipa ${i + 1}</label>
       <input type="text" id="n${i}" value="${esc(tempNames[i])}" maxlength="16">`)
@@ -452,7 +460,7 @@ function renderSetup() {
       <p class="hint">Fiecare echipă primește o piesă de start cu anul vizibil. Primul la ${R.WIN_CARDS} piese ordonate corect câștigă.</p>
       <button type="button" class="link-btn js-help">Cum se joacă?</button>
     </div>
-    <details class="fold options">
+    <details class="fold options"${optsOpen ? ' open' : ''}>
       <summary>Opțiuni</summary>
       <div class="opt-block filters">
         <h3 class="opt-title">Filtre</h3>
@@ -571,7 +579,7 @@ function renderListening() {
     <div class="card player">
       <div class="progress"><i id="pg"></i></div>
       <p class="status" id="audioStatus">…</p>
-      <button class="btn" id="playBtn">${SVG.play} Ascultă piesa</button>
+      <button class="btn btn-big" id="playBtn">${SVG.play} Ascultă piesa</button>
     </div>
     ${spinning ? `<div class="wheel bg-pink" id="wheel"><div class="record"><span class="lbl">ROZ</span></div></div>` : `<button class="btn btn-primary btn-big" id="launch">${SVG.mic} Am recunoscut — LANSAT!</button>`}
     ${spinning ? '' : `<button class="btn btn-ghost" id="skip">Nimeni nu apasă → piesa următoare</button>`}
