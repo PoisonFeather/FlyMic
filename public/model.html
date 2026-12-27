@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlyMic — model 3D</title>
+<style>
+  html,body{margin:0;height:100%;background:#F6EFE4;color:#2B2018;font:15px/1.4 system-ui,sans-serif;overflow:hidden}
+  #c{width:100%;height:100%;display:block}
+  #hud{position:fixed;bottom:12px;left:12px;background:#fff8;backdrop-filter:blur(6px);padding:10px 14px;border-radius:12px;max-width:330px}
+  #hud h1{margin:0 0 4px;font-size:17px}
+  #hud p{margin:2px 0}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+  a{color:#2B2018}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <h1>FlyMic — microfon + bază</h1>
+  <p><span class="sw" style="background:#c9413b"></span>Microfon (2 semi-coji + inel) · 60×60×190 mm</p>
+  <p><span class="sw" style="background:#3a3f4b"></span>Bază cu arc · 95×95×150 mm</p>
+  <p style="font-size:12px;opacity:.75">Trage pentru rotire · scroll/pinch pentru zoom. Fișiere STL: <a href="/stl/mic_shell_a.stl">mic</a>, <a href="/stl/base_body.stl">bază</a> (și restul în /stl/)</p>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#F6EFE4');
+
+const camera = new THREE.PerspectiveCamera(30, 1, 1, 3000);
+camera.position.set(40, 190, 560);
+
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 80, 55);
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.2;
+controls.enableDamping = true;
+
+scene.add(new THREE.HemisphereLight('#fff6e8', '#6b5b4b', 1.25));
+const sun = new THREE.DirectionalLight('#ffffff', 1.6);
+sun.position.set(160, 320, 200);
+scene.add(sun);
+const fill = new THREE.DirectionalLight('#fff0d8', 0.6);
+fill.position.set(-200, 120, -160);
+scene.add(fill);
+
+const grid = new THREE.GridHelper(600, 30, '#c8b8a2', '#e2d5c2');
+grid.position.y = -0.5;
+scene.add(grid);
+
+const loader = new STLLoader();
+const RED = 0xc9413b, DARK = 0x3a3f4b, GREY = 0x8a7f72;
+
+async function part(name, color, { x = 0, y = 0, z = 0 } = {}) {
+  const geom = await loader.loadAsync(`/stl/${name}.stl`);
+  geom.rotateX(-Math.PI / 2); // STL are Z sus → three Y sus
+  geom.computeVertexNormals();
+  const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.08 }));
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+  return mesh;
+}
+
+// Microfonul în stânga (stânga/dreapta coajă + inelul de la cap)
+await part('mic_shell_a', RED, { x: -92 });
+await part('mic_shell_b', RED, { x: -92 });
+await part('mic_head_ring', DARK, { x: -92, y: 185 });
+// Baza în dreapta
+await part('base_body', DARK, { x: 70 });
+// Piesele mici în față
+await part('piston', GREY, { x: 30, z: 105 });
+await part('latch_hook', GREY, { x: 62, z: 105 });
+await part('latch_lever', GREY, { x: 92, z: 105 });
+await part('button_cap', RED, { x: 122, z: 105 });
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
