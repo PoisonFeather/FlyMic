@@ -4,6 +4,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { detectPlaylistUrl } from './playlist.mjs';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const SAFE_ID = /^[a-z0-9_-]+$/i;
@@ -11,6 +14,7 @@ const SAFE_ID = /^[a-z0-9_-]+$/i;
 export function createApp({ dataDir, songs, previewService }) {
   const app = express();
   app.disable('x-powered-by');
+  app.use(express.json({ limit: '32kb' }));
   let currentSongs = songs;
   let byId = new Map();
   let catalogBody = '';
@@ -95,6 +99,30 @@ export function createApp({ dataDir, songs, previewService }) {
       res.sendFile(path.resolve(file));
     } catch {
       res.status(502).json({ error: 'art fetch' });
+    }
+  });
+
+  // adaugă un playlist public Spotify în bibliotecă și reconstruiește pool-ul
+  const run = promisify(execFile);
+  app.post('/api/playlist/spotify', async (req, res) => {
+    const url = String(req.body?.url || '').trim();
+    if (detectPlaylistUrl(url) !== 'spotify') {
+      return res.status(400).json({ error: 'Link invalid: trebuie open.spotify.com/playlist/...' });
+    }
+    try {
+      const env = { ...process.env, FLYMIC_DATA_DIR: dataDir };
+      const imp = await run('node', ['scripts/import-playlist.mjs', url, '--append', '--data', dataDir], {
+        env, timeout: 300000, maxBuffer: 4e6,
+      });
+      const build = await run('node', ['scripts/build-pool.mjs', '--offline', '--data', dataDir], {
+        env, timeout: 180000, maxBuffer: 4e6,
+      });
+      const added = Number((imp.stdout.match(/append: \+(\d+)/) || [])[1] || 0);
+      const total = Number((imp.stdout.match(/total (\d+)\)/) || [])[1] || 0);
+      const pool = Number((build.stdout.match(/pool: (\d+) piese/) || [])[1] || 0);
+      res.json({ ok: true, added, total, pool });
+    } catch (e) {
+      res.status(500).json({ error: String(e.stderr || e.message || e).slice(0, 400) });
     }
   });
 

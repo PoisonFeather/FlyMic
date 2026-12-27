@@ -4,6 +4,7 @@
 import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import { buildPool } from '../server/pool.mjs';
+import { isGerman, isDubstep } from '../server/lang.mjs';
 
 const args = process.argv.slice(2);
 const arg = (name) => {
@@ -59,7 +60,14 @@ const artistExtra = await readJson(path.join(DATA, 'src', 'artist-types-extra.js
 const overrides = await readJson(path.join(DATA, 'overrides.json'), {});
 const playlist = await readJson(path.join(DATA, 'playlist.json'), []);
 
-const pool = buildPool({ catalog, artistTypes, artistExtra, yearOverrides, overrides, playlist });
+// filtre: scoate piesele in germana din catalogul public si dubstep din biblioteca personala
+const catSongs = Array.isArray(catalog) ? catalog : catalog.songs;
+const catKept = catSongs.filter((s) => !isGerman(s));
+const catalogF = Array.isArray(catalog) ? catKept : { ...catalog, songs: catKept, count: catKept.length };
+const plKept = playlist.filter((s) => !isDubstep(s));
+console.log(`filtre: -${catSongs.length - catKept.length} germane (hitster), -${playlist.length - plKept.length} dubstep (playlist)`);
+
+const pool = buildPool({ catalog: catalogF, artistTypes, artistExtra, yearOverrides, overrides, playlist: plKept });
 await writeFile(path.join(DATA, 'pool.json'), JSON.stringify(pool));
 
 const bySource = pool.reduce((acc, s) => ((acc[s.source] = (acc[s.source] ?? 0) + 1), acc), {});

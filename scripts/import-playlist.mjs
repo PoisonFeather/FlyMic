@@ -4,6 +4,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { detectPlaylistUrl, parseSpotifyEmbed, parseAppleMusicPage } from '../server/playlist.mjs';
+import { isDubstep } from '../server/lang.mjs';
 
 const args = process.argv.slice(2);
 const urlArg = args.find((a) => a.startsWith('http'));
@@ -132,6 +133,26 @@ if (out.length === 0) {
   process.exit(1);
 }
 
+// fără dubstep nici la import
+const kept = out.filter((s) => !isDubstep(s));
+if (kept.length < out.length) console.log(`sărite ${out.length - kept.length} piese dubstep`);
+
+const target = path.join(DATA, 'playlist.json');
+let final = kept;
+if (args.includes('--append')) {
+  const { readFile } = await import('node:fs/promises');
+  try {
+    const prev = JSON.parse(await readFile(target, 'utf8'));
+    const key = (x) => `${String(x.title).toLowerCase().trim()}|${String(x.artist).toLowerCase().trim()}`;
+    const seen = new Set(prev.map(key));
+    const add = kept.filter((x) => !seen.has(key(x)));
+    final = [...prev, ...add];
+    console.log(`append: +${add.length} piese (total ${final.length})`);
+  } catch {
+    console.log('append: nu am gasit playlist.json, pornesc de la 0');
+  }
+}
+
 await mkdir(DATA, { recursive: true });
-await writeFile(path.join(DATA, 'playlist.json'), JSON.stringify(out, null, 1));
-console.log(`scris ${path.join(DATA, 'playlist.json')} cu ${out.length} piese — rulează apoi: npm run pool`);
+await writeFile(target, JSON.stringify(final, null, 1));
+console.log(`scris ${target} cu ${final.length} piese — rulează apoi: npm run pool`);

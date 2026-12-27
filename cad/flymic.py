@@ -66,12 +66,13 @@ SEAR_T = 6.0
 SEAR_PIN = (21.5, 33.0)
 SEAR_PIN_R = 2.0
 TOOTH = (16.2, 19.2, 16.0, 20.0)    # x0,x1,z0,z1
-PAD = (30.0, 40.0, 30.0, 34.0, 27.0)  # x0,x1,z0,z1, half-y
+PAD = (30.0, 40.0, 30.0, 34.0, 30.0)  # x0,x1,z0,z1, half-y
 
 # ---- pârghii ----
 LEV_Z0, LEV_Z1 = 24.0, 30.0
-LEV_PIVOT = (-2.0, 27.0)
-LEV_Y = 18.0                        # ±
+LEV_PIVOT_L = (-2.0, 27.0)   # intre butonul din stanga (-62) si pad-ul zavorului (35)
+LEV_PIVOT_R = (45.8, 27.0)   # intre butonul din dreapta (62) si pad (35)
+BEAM_Y = 27.0                       # axa grinzilor pârghiilor (y = ±27), în afara talerului R18
 LEV_OUT = 68.0
 LEV_TIP_X = 38.0
 
@@ -145,6 +146,12 @@ def base() -> cq.Shape:
     for y0, y1 in ((SEAR_T / 2, SEAR_T / 2 + 5), (-SEAR_T / 2 - 5, -SEAR_T / 2)):
         body = body.fuse(box(px - 3, px + 3, y0, y1, FLOOR, pz + 4))
     body = body.cut(cyl(SEAR_PIN_R + 0.1, 24, base=(px, -12, pz), direction=(0, 1, 0)))
+    # stâlpi pârghii (pe podea): L la x=-2 (y 20.4..22.8 și 31.6..34), R la x=45.8 (aceleași y, în oglindă)
+    for (px, sgn) in ((LEV_PIVOT_L[0], 1), (LEV_PIVOT_R[0], -1)):
+        for (a, b) in ((sgn * BEAM_Y - 6.6, sgn * BEAM_Y - 4.2), (sgn * BEAM_Y + 4.2, sgn * BEAM_Y + 6.6)):
+            y0, y1 = min(a, b), max(a, b)
+            body = body.fuse(box(px - 2.5, px + 2.5, y0, y1, FLOOR, LEV_PIVOT_L[1] + 3))
+        body = body.cut(cyl(SEAR_PIN_R + 0.1, 22, base=(px, sgn * BEAM_Y - 10, LEV_PIVOT_L[1]), direction=(0, 1, 0)))
     # 4 stâlpi de șurub
     for sx in (-80.0, 80.0):
         for sy in (-40.0, 40.0):
@@ -158,17 +165,10 @@ def lid() -> cq.Shape:
     body = rrect(PUCK_W, PUCK_D, PUCK_R, LID_Z0, LID_Z1)
     # piedestal + teacă
     body = body.fuse(cyl(PED_R, PED_Z1 - PED_Z0, base=(0, 0, PED_Z0)))
-    body = body.cut(cyl(PED_BORE_R, PED_Z1 - PED_Z0 + 1, base=(0, 0, PED_Z0)))
-    body = body.cut(cyl(STEM_HOLE_R, LID_T + 2, base=(0, 0, LID_Z0 - 1)))
+    body = body.cut(cyl(PED_BORE_R, PED_Z1 - LID_Z0 + 2, base=(0, 0, LID_Z0 - 1)))  # teava e deschisa prin capac
     # găurile butoanelor
     for sx in (-1, 1):
         body = body.cut(cyl(BTN_CAP_R + 0.3, LID_T + 2, base=(sx * BTN_X, 0, LID_Z0 - 1)))
-    # urechi sub capac pentru pinul pârghiilor: pin Ø4 la (x=-2, z=27), pârghia trece prin y 14..22 (și -22..-14)
-    lx, lz = LEV_PIVOT
-    for yc in (LEV_Y, -LEV_Y):
-        for (a, b) in ((yc - 6.6, yc - 4.2), (yc + 4.2, yc + 6.6)):
-            body = body.fuse(box(lx - 2.5, lx + 2.5, a, b, lz - 3.0, LID_Z0 + 0.5))
-        body = body.cut(cyl(SEAR_PIN_R + 0.1, 14, base=(lx, yc - 8, lz), direction=(0, 1, 0)))
     # găuri de șurub cu scaun
     for sx in (-80.0, 80.0):
         for sy in (-40.0, 40.0):
@@ -208,15 +208,20 @@ def latch() -> cq.Shape:
 
 # ---------------------------------------------------------------- levers
 def lever(side: str) -> cq.Shape:
-    """Pârghie plată în L: pad sub buton (y -17..17) + grindă la y 14..22 (sau -22..-14) până la x=38."""
+    """Pârghie plată în L. Ambele apasă pad-ul zăvorului (x 30..40), dar cu pivoți diferiți:
+    L: pad sub butonul stâng (x -68..-48), grindă la y 14..22, pin la (-2, 27) → braț 60/40.
+    R: pad sub butonul drept (x 48..68), grindă la y -22..-14 (x 30..62), pin la (45.8, 27) → braț 16.2/10.8."""
     if side == "l":
-        body = box(-LEV_OUT, -48.0, -17.0, 17.0, LEV_Z0, LEV_Z1)
-        body = body.fuse(box(-56.0, LEV_TIP_X, LEV_Y - 4, LEV_Y + 4, LEV_Z0, LEV_Z1))
+        body = box(-LEV_OUT, -48.0, -17.0, BEAM_Y + 3.0, LEV_Z0, LEV_Z1)          # pad + legătură la grindă
+        body = body.fuse(box(-56.0, LEV_TIP_X, BEAM_Y - 3.0, BEAM_Y + 3.0, LEV_Z0, LEV_Z1))
+        lx, lz = LEV_PIVOT_L
+        yc = BEAM_Y
     else:
-        body = box(48.0, LEV_OUT, -17.0, 17.0, LEV_Z0, LEV_Z1)
-        body = body.fuse(box(-LEV_TIP_X, 56.0, -LEV_Y - 4, -LEV_Y + 4, LEV_Z0, LEV_Z1))
-    lx, lz = LEV_PIVOT
-    body = body.cut(cyl(SEAR_PIN_R, 2 * (LEV_Y + 8), base=(lx, -LEV_Y - 8, lz), direction=(0, 1, 0)))
+        body = box(49.5, LEV_OUT, -BEAM_Y - 3.0, 17.0, LEV_Z0, LEV_Z1)
+        body = body.fuse(box(30.0, 62.0, -BEAM_Y - 3.0, -BEAM_Y + 3.0, LEV_Z0, LEV_Z1))
+        lx, lz = LEV_PIVOT_R
+        yc = -BEAM_Y
+    body = body.cut(cyl(SEAR_PIN_R, 16.0, base=(lx, yc - 8, lz), direction=(0, 1, 0)))
     return body.clean()
 
 

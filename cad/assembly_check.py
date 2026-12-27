@@ -47,6 +47,9 @@ btn_press = mv(V.button(), V.LID_Z0 - 4.0, dx=-V.BTN_X)
 
 chk("piston armed ∩ base", piston, base)
 chk("piston armed ∩ lid", piston, lid)
+# pistonul trebuie sa poata intra de sus prin teava Ø40 pana in baie
+for pz in (25.0, 40.0, 50.0, 60.0, 70.0, 80.0):
+    chk(f"piston la z={pz:.0f} (intrare prin teava) ∩ lid", mv(V.piston(), pz), lid)
 chk("latch ∩ base", latch, base)
 chk("latch ∩ piston (tooth in groove)", latch, piston)
 chk("latch ∩ lid", latch, lid)
@@ -66,8 +69,20 @@ rot = rot_y(latch, px, pz, -12.2)
 bb = rot.BoundingBox()
 print(f"latch rotit -12.2°: xmin={bb.xmin:.1f} (trebuie > 18.0 = eliberat), ∩ base={v(rot.intersect(base)):.1f}, ∩ piston={v(rot.intersect(piston)):.1f}")
 # pârghia: butonul apasă la x=-62 → capătul din x=38 urcă
-lx, lz = V.LEV_PIVOT
-for ang in (2.0, -2.0):
+# pârghie stângă: butonul la x=-62 → pin la (-2,27), contact la x=35
+lx, lz = V.LEV_PIVOT_L
+for ang, lbl in ((-3.8, "stânga (buton apăsat)"), (3.8, "stânga (liber)")):
     rl = rot_y(lev_l, lx, lz, ang)
-    bbl = rl.BoundingBox()
-    print(f"lever_l rotit {ang:+.1f}°: zmax capăt x>30 = {bbl.zmax:.2f} (rest 30.0), zmin = {bbl.zmin:.2f}")
+    probe = rot_y(cq.Solid.makeBox(4, 4, 4, cq.Vector(33, 25, 28)), lx, lz, ang).BoundingBox()
+    print(f"lever_l {lbl} {ang:+.1f}°: contact x=35 z={probe.zmin:.2f} (rest 28.0), ∩ latch={v(rl.intersect(latch)):.0f}")
+# pârghie dreaptă: butonul la x=62 → pin la (45.8,27), contact la x=35
+rx, rz = V.LEV_PIVOT_R
+for ang, lbl in ((13.9, "dreapta (buton apăsat)"), (-13.9, "dreapta (liber)")):
+    rr = rot_y(lev_r, rx, rz, ang)
+    probe = rot_y(cq.Solid.makeBox(4, 4, 4, cq.Vector(33, -25, 28)), rx, rz, ang).BoundingBox()
+    print(f"lever_r {lbl} {ang:+.1f}°: contact x=35 z={probe.zmin:.2f} (rest 28.0), ∩ latch={v(rr.intersect(latch)):.0f}")
+chk("lever_r ∩ base", lev_r, base)
+chk("lever_r ∩ lid", lev_r, lid)
+chk("lever_r ∩ latch", lev_r, latch)
+chk("lever_r ∩ piston", lev_r, piston)
+chk("lever_r ∩ lever_l", lev_r, lev_l)

@@ -265,6 +265,13 @@ function renderSetup() {
       ${inputs}
       <button class="btn btn-primary btn-big" id="start">Începe jocul</button>
       <p class="small muted">Fiecare echipă primește o piesă de start cu anul vizibil. Primul la ${R.WIN_CARDS} piese ordonate corect câștigă.</p>
+      <details class="addpl">
+        <summary>🎧 Adaugă un playlist din Spotify</summary>
+        <p class="small muted">Lipește linkul unui playlist public (open.spotify.com/playlist/...). Piesele se adaugă la bibliotecă (dubstep-ul e sărit automat) și intră pe loc în pool.</p>
+        <input id="spUrl" autocomplete="off" placeholder="https://open.spotify.com/playlist/..." style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #0002;font:inherit;margin:6px 0">
+        <button class="btn" id="spGo">Importă în bibliotecă</button>
+        <p class="small" id="spMsg"></p>
+      </details>
     </div>`;
   const readNames = () => {
     for (let i = 0; i < tempCount; i++) {
@@ -282,6 +289,29 @@ function renderSetup() {
   $('#start').onclick = () => {
     readNames();
     startGame();
+  };
+  const spGo = $('#spGo');
+  if (spGo) spGo.onclick = async () => {
+    const url = ($('#spUrl')?.value || '').trim();
+    const msg = $('#spMsg');
+    if (!/spotify\.com\/playlist\//.test(url)) { msg.textContent = 'Pune un link de playlist Spotify.'; return; }
+    msg.textContent = 'Import… poate dura până la un minut.';
+    spGo.disabled = true;
+    try {
+      const r = await fetch('/api/playlist/spotify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'eroare');
+      msg.textContent = `+${d.added} piese adăugate · bibliotecă ${d.total} · pool ${d.pool}`;
+      const c = await fetch('/api/catalog');
+      const data = await c.json();
+      songs = data.songs;
+      byId = new Map(songs.map((s) => [s.id, s]));
+      flash = `Bibliotecă actualizată: ${songs.length} piese în pool`;
+      setTimeout(() => render(), 800);
+    } catch (e) {
+      msg.textContent = 'Eroare: ' + e.message;
+    }
+    spGo.disabled = false;
   };
 }
 
