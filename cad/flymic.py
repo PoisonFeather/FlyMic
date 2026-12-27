@@ -39,7 +39,7 @@ LID_Z1 = PUCK_H + LID_T             # 50
 # ---- piedestal ----
 PED_R = 24.0
 PED_Z0 = LID_Z1                     # 50
-PED_Z1 = 84.0
+PED_Z1 = 98.0
 PED_BORE_R = 20.0
 STEM_HOLE_R = 10.5                  # tijă Ø20 → gaură Ø21
 
@@ -48,37 +48,37 @@ BTN_X = 62.0
 BTN_CAP_R = 25.0
 BTN_CAP_H = 8.5
 BTN_STEM_R = 5.0
-BTN_STEM_LEN = 22.0
+BTN_STEM_LEN = 10.0
 BTN_TOP_REST = LID_Z1 + 4.5         # capătul de sus al butonului în repaus (54.5)
 
 # ---- piston ----
 PLATE_R, PLATE_T = 18.0, 8.0        # taler
-PLATE_GROOVE_R = 16.0
+PLATE_GROOVE_R = 16.8
 PLATE_GROOVE_Z0, PLATE_GROOVE_Z1 = 2.0, 6.0     # în coordonate locale talerului (0..8)
 STEM_R = 10.0
 STEM_LEN = 39.0
 PLAT_R, PLAT_T = 19.5, 5.0
 PISTON_TOTAL = PLATE_T + STEM_LEN + PLAT_T     # 52
-PISTON_ARMED_Z = 14.0               # taler 14..22, tijă 22..61, platformă 61..66
+PISTON_ARMED_Z = 28.0               # taler 14..22, tijă 22..61, platformă 61..66
 TRAVEL = 18.0
 
 # ---- zăvor ----
 SEAR_T = 6.0
-SEAR_PIN = (21.5, 33.0)
+SEAR_PIN = (21.5, 40.0)
 SEAR_PIN_R = 2.0
-TOOTH = (16.2, 19.2, 16.0, 20.0)    # x0,x1,z0,z1
-PAD = (30.0, 40.0, 30.0, 34.0, 30.0)  # x0,x1,z0,z1, half-y
+TOOTH = (16.8, 19.2, 30.0, 34.0)    # x0,x1,z0,z1
+PAD = (30.0, 40.0, 42.0, 46.0, 30.0)  # x0,x1,z0,z1, half-y
 
 # ---- pârghii ----
-LEV_Z0, LEV_Z1 = 22.0, 30.0   # 8 mm grosime (rigid)
-LEV_PIVOT_L = (-2.0, 27.0)   # intre butonul din stanga (-62) si pad-ul zavorului (35)
-LEV_PIVOT_R = (45.8, 27.0)   # intre butonul din dreapta (62) si pad (35)
+LEV_Z0, LEV_Z1 = 34.0, 42.0   # 8 mm grosime (rigid)
+LEV_PIVOT_L = (-8.1, 38.0)   # intre butonul din stanga (-62) si pad-ul zavorului (35)
+LEV_PIVOT_R = (47.0, 38.0)   # intre butonul din dreapta (62) si pad (35)
 BEAM_Y = 27.0                       # axa grinzilor pârghiilor (y = ±27), în afara talerului R18
 LEV_OUT = 68.0
 LEV_TIP_X = 38.0
 
 # ---- arcul ----
-SPRING = {"od": 32.0, "wire": 2.2, "coils": 4.0, "free": 28.0, "armed": 10.0}
+SPRING = {"od": 30.0, "wire": 2.5, "coils": 7.0, "free": 42.0, "armed": 24.0}   # Faboli 2.5x30x500 taiat la 42 mm
 SPRING_G = 79.3e9
 PLA = 1.24
 

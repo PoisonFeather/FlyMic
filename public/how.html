@@ -101,8 +101,8 @@ const btnR = await load('button', 0xc9413b);
 const mic = await load('mic', 0xb2352f);
 
 const latchG = pivotGroup(latch, 21.5, 33);
-const levLG = pivotGroup(levL, -2, 27);
-const levRG = pivotGroup(levR, 45.8, 27);
+const levLG = pivotGroup(levL, -8.1, 38);
+const levRG = pivotGroup(levR, 47, 38);
 
 const translucent = [base, lid, mic];
 let cutaway = true;
@@ -120,12 +120,12 @@ applyCutaway();
 const LID_TOP = 52;
 const TOTAL = 7.8;
 const STEPS = [
-  [0.0, '1 · Armează', 'Pui microfonul peste piedestal și îl apeși în jos: platforma coboară 18 mm și comprimă arcul (≈40 N).'],
-  [1.25, '1 · Armează', 'Zăvorul face „clic": dintele intră în canalul talerului (canal R16, dinte de 2 mm). Acum microfonul stă pe arc.'],
+  [0.0, '1 · Armează', 'Pui microfonul peste piedestal și îl apeși în jos: platforma coboară 18 mm și comprimă arcul (≈48 N, 18 mm).'],
+  [1.25, '1 · Armează', 'Zăvorul face „clic": dintele intră în canalul talerului (canal R16.8). Acum microfonul stă pe arc (24 mm comprimat).'],
   [2.0, '2 · Apasă butonul', 'Butonul coboară 4 mm și basculează pârghia de sub el; capătul pârghiei ridică pad-ul zăvorului ~2.7 mm.'],
   [3.05, '3 · Zăvorul cedează', 'Zăvorul se rotește 12° în jurul pinului și dintele iese din canal. Talerul e liber. (Butonul din dreapta face exact același lucru, cu pinul lui la x=45.8.)'],
   [3.45, '4 · Lansare', 'Arcul se destinde 18 mm și aruncă pistonul până la capăt (platforma ajunge la ras cu piedestalul); platforma izbește microfonul la ~2.1 m/s.'],
-  [4.6, '5 · Zbor', 'Microfonul zboară ≈23 cm. Pistonul coboară la loc în teacă, arcul e relaxat (28 mm). Eliberezi butonul — pârghia revine.'],
+  [4.6, '5 · Zbor', 'Microfonul zboară ≈26 cm. Pistonul coboară la loc în teacă, arcul e relaxat (42 mm). Eliberezi butonul — pârghia revine.'],
 ];
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -133,9 +133,9 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (k) => k * k * (3 - 2 * k);
 const span = (t, a, b) => smooth(clamp((t - a) / (b - a), 0, 1));
 
-const PISTON_UP = 32, PISTON_DOWN = 14, PLAT_H = 52; // microfon_z = piston_z + 52
-const LATCH_DEG = (12.2 * Math.PI) / 180;
-const LEV_DEG = 4 / 60;                               // 4 mm la braț de 60 mm
+const PISTON_UP = 46, PISTON_DOWN = 28, PLAT_H = 52; // microfon_z = piston_z + 52
+const LATCH_DEG = (12.0 * Math.PI) / 180;
+const LEV_DEG = 4 / 53.9;                             // 4 mm la braț de 53.9 mm (pivot -8.1)
 
 function stateAt(t) {
   const s = {};
@@ -162,7 +162,7 @@ function apply(t) {
   mic.position.set(0, s.micZ, 0);
   latchG.rotation.z = s.latch;
   levLG.rotation.z = s.press * LEV_DEG;
-  levRG.rotation.z = -s.press * (4 / 16.2);   // aceeași ridicare a pad-ului, semn invers (pin la 45.8)
+  levRG.rotation.z = -s.press * (4 / 15);   // aceeași ridicare a pad-ului, semn invers (pin la 47)
   btnL.position.set(-62, LID_TOP - s.press * 4, 0);
   btnR.position.set(62, LID_TOP, 0);
   let cur = STEPS[0];

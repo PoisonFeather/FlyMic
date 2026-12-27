@@ -48,7 +48,7 @@ btn_press = mv(V.button(), V.LID_Z1 - 4.0, dx=-V.BTN_X)
 chk("piston armed ∩ base", piston, base)
 chk("piston armed ∩ lid", piston, lid)
 # pistonul trebuie sa poata intra de sus prin teava Ø40 pana in baie
-for pz in (25.0, 40.0, 50.0, 60.0, 70.0, 80.0):
+for pz in (35.0, 50.0, 60.0, 70.0, 80.0, 90.0):
     chk(f"piston la z={pz:.0f} (intrare prin teava) ∩ lid", mv(V.piston(), pz), lid)
 chk("latch ∩ base", latch, base)
 chk("latch ∩ piston (tooth in groove)", latch, piston)
@@ -71,16 +71,16 @@ print(f"latch rotit -12.2°: xmin={bb.xmin:.1f} (trebuie > 18.0 = eliberat), ∩
 # pârghia: butonul apasă la x=-62 → capătul din x=38 urcă
 # pârghie stângă: butonul la x=-62 → pin la (-2,27), contact la x=35
 lx, lz = V.LEV_PIVOT_L
-for ang, lbl in ((-3.8, "stânga (buton apăsat)"), (3.8, "stânga (liber)")):
+for ang, lbl in ((-4.25, "stânga (buton apăsat)"), (4.25, "stânga (liber)")):
     rl = rot_y(lev_l, lx, lz, ang)
-    probe = rot_y(cq.Solid.makeBox(4, 4, 4, cq.Vector(33, 25, 28)), lx, lz, ang).BoundingBox()
-    print(f"lever_l {lbl} {ang:+.1f}°: contact x=35 z={probe.zmin:.2f} (rest 28.0), ∩ latch={v(rl.intersect(latch)):.0f}")
+    probe = rot_y(cq.Solid.makeBox(4, 4, 4, cq.Vector(33, 25, 40)), lx, lz, ang).BoundingBox()
+    print(f"lever_l {lbl} {ang:+.1f}°: contact x=35 z={probe.zmin:.2f} (rest 40.0), ∩ latch={v(rl.intersect(latch)):.0f}")
 # pârghie dreaptă: butonul la x=62 → pin la (45.8,27), contact la x=35
 rx, rz = V.LEV_PIVOT_R
-for ang, lbl in ((13.9, "dreapta (buton apăsat)"), (-13.9, "dreapta (liber)")):
+for ang, lbl in ((15.3, "dreapta (buton apăsat)"), (-15.3, "dreapta (liber)")):
     rr = rot_y(lev_r, rx, rz, ang)
-    probe = rot_y(cq.Solid.makeBox(4, 4, 4, cq.Vector(33, -25, 28)), rx, rz, ang).BoundingBox()
-    print(f"lever_r {lbl} {ang:+.1f}°: contact x=35 z={probe.zmin:.2f} (rest 28.0), ∩ latch={v(rr.intersect(latch)):.0f}")
+    probe = rot_y(cq.Solid.makeBox(4, 4, 4, cq.Vector(33, -25, 40)), rx, rz, ang).BoundingBox()
+    print(f"lever_r {lbl} {ang:+.1f}°: contact x=35 z={probe.zmin:.2f} (rest 40.0), ∩ latch={v(rr.intersect(latch)):.0f}")
 chk("lever_r ∩ base", lev_r, base)
 chk("lever_r ∩ lid", lev_r, lid)
 chk("lever_r ∩ latch", lev_r, latch)
@@ -88,11 +88,11 @@ chk("lever_r ∩ piston", lev_r, piston)
 chk("lever_r ∩ lever_l", lev_r, lev_l)
 
 # microfonul armat: tija intră în țeava piedestalului și stă pe platformă (z=66)
-mic = mv(V.mic(), 66.0)
+mic = mv(V.mic(), 80.0)
 chk("mic armat ∩ base", mic, base)
 chk("mic armat ∩ lid (tija in teava Ø40)", mic, lid)
 chk("mic armat ∩ piston (pe platforma)", mic, piston)
 chk("mic armat ∩ latch", mic, latch)
 chk("mic armat ∩ parghii", mic, lev_l.fuse(lev_r))
-mic_up = mv(V.mic(), 84.0)
-chk("mic eliberat (z=84) ∩ lid", mic_up, lid)
+mic_up = mv(V.mic(), 98.0)
+chk("mic eliberat (z=98) ∩ lid", mic_up, lid)
