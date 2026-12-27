@@ -601,6 +601,8 @@ function renderChallenge() {
       <div class="lbl">${esc(ch.label)}</div>
       <div class="hint">${esc(ch.hint)}</div>
     </div>
+    <button class="btn btn-ghost btn-answer" id="showAnswer" aria-expanded="false" aria-controls="answerBox">Arată răspunsul</button>
+    <div class="answer-box" id="answerBox" hidden></div>
     ${game.colour === 'yellow' ? `<button class="btn" id="pause">Pauză muzică</button>` : ''}
     <div class="row">
       <button class="btn btn-big btn-good" id="ok">${SVG.check} Corect</button>
@@ -610,6 +612,32 @@ function renderChallenge() {
   if (game.colour === 'yellow') {
     audio.pause(); // regula: muzica se oprește înainte de a cânta/fredona
     $('#pause').onclick = () => audio.pause();
+  }
+  // „Arată răspunsul" — îl apasă doar cine validează; textul se pune în DOM abia la tap (fără spoilere)
+  const showAns = $('#showAnswer');
+  const ansBox = $('#answerBox');
+  if (showAns && ansBox) {
+    showAns.onclick = () => {
+      if (!ansBox.hidden) {
+        ansBox.hidden = true;
+        ansBox.innerHTML = '';
+        showAns.textContent = 'Arată răspunsul';
+        showAns.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      const s = songOf(game.current);
+      if (!s) return;
+      let label = 'Răspunsul';
+      let value = '';
+      if (game.colour === 'pink') { label = 'Titlul piesei'; value = s.title; }
+      else if (game.colour === 'blue') { label = 'Artistul'; value = s.artist; }
+      else if (game.colour === 'green') { label = 'Răspunsul'; value = s.group ? 'Grupă' : 'Solo artist'; }
+      else { label = 'Piesa'; value = `${s.title} — ${s.artist}`; }
+      ansBox.innerHTML = `<p class="answer-label">${esc(label)}</p><p class="answer-text">${esc(value)}</p>`;
+      ansBox.hidden = false;
+      showAns.textContent = 'Ascunde răspunsul';
+      showAns.setAttribute('aria-expanded', 'true');
+    };
   }
   $('#ok').onclick = () => {
     game = R.answer(game, true);
