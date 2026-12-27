@@ -78,8 +78,9 @@ LEV_OUT = 68.0
 LEV_TIP_X = 38.0
 
 # ---- arcul ----
-SPRING = {"od": 30.0, "wire": 2.5, "coils": 7.0, "free": 42.0, "armed": 24.0}   # Faboli 2.5x30x500 taiat la 42 mm
-SPRING_G = 79.3e9
+SPRING = {"od": 30.0, "wire": 5.0, "coils": 2.5, "free": 42.0, "armed": 24.0}   # arc PRINTAT (PETG): d 4.5, OD 30, 3 spire, liber 42 -> armat 24
+SPRING_G = 1.0e9        # PETG ~0.8-1.0 GPa (otel: 79000) — de aici vine diferenta de forta
+SPRING_G = 1.0e9
 PLA = 1.24
 
 # ---- microfon ----
@@ -293,7 +294,7 @@ def mic() -> cq.Shape:
 
 
 def spring() -> cq.Shape:
-    """Arcul la lungimea armata (10 mm)."""
+    """Arcul la lungimea armata (24 mm) — arc elicoidal printat."""
     d = SPRING["wire"]
     rm = (SPRING["od"] - d) / 2.0
     h = SPRING["armed"] - d
