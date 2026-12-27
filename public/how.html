@@ -117,6 +117,7 @@ function applyCutaway() {
 applyCutaway();
 
 // ---- timeline ----
+const LID_TOP = 52;
 const TOTAL = 7.8;
 const STEPS = [
   [0.0, '1 · Armează', 'Pui microfonul peste piedestal și îl apeși în jos: platforma coboară 18 mm și comprimă arcul (≈40 N).'],
@@ -162,8 +163,8 @@ function apply(t) {
   latchG.rotation.z = s.latch;
   levLG.rotation.z = s.press * LEV_DEG;
   levRG.rotation.z = -s.press * (4 / 16.2);   // aceeași ridicare a pad-ului, semn invers (pin la 45.8)
-  btnL.position.set(-62, 46 - s.press * 4, 0);
-  btnR.position.set(62, 46, 0);
+  btnL.position.set(-62, LID_TOP - s.press * 4, 0);
+  btnR.position.set(62, LID_TOP, 0);
   let cur = STEPS[0];
   for (const st of STEPS) if (t >= st[0]) cur = st;
   if (cur !== lastStep) {

@@ -115,7 +115,7 @@ export function libraryTracks(xml, { artistTypes = {}, overrides = {} } = {}) {
     else if (artists[artKey]?.group !== undefined) group = Boolean(artists[artKey].group);
     else group = looksGroup(artist);
 
-    out.push({ title, artist, year, group, album: t.Album ?? null });
+    out.push({ title, artist, year, group, album: t.Album ?? null, genre: t.Genre ?? null });
   }
   return { tracks: out, stats: { total: Object.keys(lib.Tracks ?? {}).length, kept: out.length, skippedNoYear, skippedOther } };
 }

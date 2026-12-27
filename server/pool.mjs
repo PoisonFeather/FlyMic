@@ -1,3 +1,4 @@
+import { normGenre } from './genres.mjs';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -56,6 +57,7 @@ function toSong(entry, source) {
     art: entry.art ?? null,
     deezerId: entry.deezerId ?? null,
     isrc: entry.isrc ?? null,
+    genre: normGenre(entry.genre) ?? null,
     source,
   };
 }

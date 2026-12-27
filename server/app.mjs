@@ -24,7 +24,7 @@ export function createApp({ dataDir, songs, previewService }) {
     byId = new Map(currentSongs.map((s) => [s.id, s]));
     catalogBody = JSON.stringify({
       count: currentSongs.length,
-      songs: currentSongs.map(({ id, title, artist, year, group, art, source }) => ({ id, title, artist, year, group, art, source })),
+      songs: currentSongs.map(({ id, title, artist, year, group, art, source, genre }) => ({ id, title, artist, year, group, art, source, genre })),
     });
     catalogGz = gzipSync(Buffer.from(catalogBody));
   };
@@ -124,6 +124,49 @@ export function createApp({ dataDir, songs, previewService }) {
     } catch (e) {
       res.status(500).json({ error: String(e.stderr || e.message || e).slice(0, 400) });
     }
+  });
+
+  // ---- cameră pentru jucători (fiecare își pune numele pe telefon, hostul face echipe random) ----
+  const rooms = new Map();
+  const ROOM_TTL = 4 * 3600 * 1000;
+  const mkCode = () => {
+    let c;
+    do c = Math.random().toString(36).slice(2, 6).toUpperCase(); while (rooms.has(c));
+    return c;
+  };
+  const getRoom = (code) => {
+    const k = String(code || '').toUpperCase();
+    const r = rooms.get(k);
+    if (!r) return null;
+    if (Date.now() - r.at > ROOM_TTL) { rooms.delete(k); return null; }
+    return r;
+  };
+  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams });
+  app.post('/api/room', (req, res) => {
+    const code = mkCode();
+    rooms.set(code, { at: Date.now(), players: [], started: false, teams: null });
+    res.json({ code });
+  });
+  app.get('/api/room/:code', (req, res) => {
+    const r = getRoom(req.params.code);
+    if (!r) return res.status(404).json({ error: 'camera nu exista' });
+    res.json(roomView(r));
+  });
+  app.post('/api/room/:code/join', (req, res) => {
+    const r = getRoom(req.params.code);
+    if (!r) return res.status(404).json({ error: 'camera nu exista (link greșit?)' });
+    const name = String(req.body?.name || '').trim().slice(0, 24);
+    if (!name) return res.status(400).json({ error: 'scrie-ți numele' });
+    if (!r.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) r.players.push({ name, at: Date.now() });
+    r.at = Date.now();
+    res.json(roomView(r));
+  });
+  app.post('/api/room/:code/teams', (req, res) => {
+    const r = getRoom(req.params.code);
+    if (!r) return res.status(404).json({ error: 'camera nu exista' });
+    r.teams = Array.isArray(req.body?.teams) ? req.body.teams : null;
+    r.started = Boolean(r.teams?.length);
+    res.json({ ok: true, ...roomView(r) });
   });
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'not found' }));

@@ -32,7 +32,7 @@ import cadquery as cq
 PUCK_W, PUCK_D, PUCK_H, PUCK_R = 200.0, 130.0, 46.0, 42.0
 WALL = 5.0
 FLOOR = 4.0
-LID_T = 4.0
+LID_T = 6.0
 LID_Z0 = PUCK_H                     # 46
 LID_Z1 = PUCK_H + LID_T             # 50
 
@@ -48,6 +48,7 @@ BTN_X = 62.0
 BTN_CAP_R = 25.0
 BTN_CAP_H = 8.5
 BTN_STEM_R = 5.0
+BTN_STEM_LEN = 22.0
 BTN_TOP_REST = LID_Z1 + 4.5         # capătul de sus al butonului în repaus (54.5)
 
 # ---- piston ----
@@ -69,7 +70,7 @@ TOOTH = (16.2, 19.2, 16.0, 20.0)    # x0,x1,z0,z1
 PAD = (30.0, 40.0, 30.0, 34.0, 30.0)  # x0,x1,z0,z1, half-y
 
 # ---- pârghii ----
-LEV_Z0, LEV_Z1 = 24.0, 30.0
+LEV_Z0, LEV_Z1 = 22.0, 30.0   # 8 mm grosime (rigid)
 LEV_PIVOT_L = (-2.0, 27.0)   # intre butonul din stanga (-62) si pad-ul zavorului (35)
 LEV_PIVOT_R = (45.8, 27.0)   # intre butonul din dreapta (62) si pad (35)
 BEAM_Y = 27.0                       # axa grinzilor pârghiilor (y = ±27), în afara talerului R18
@@ -82,7 +83,7 @@ SPRING_G = 79.3e9
 PLA = 1.24
 
 # ---- microfon ----
-MIC_R, MIC_CAP_R, MIC_LEN = 27.0, 27.8, 175.0
+MIC_R, MIC_CAP_R, MIC_LEN = 26.0, 30.0, 175.0
 MIC_BORE_R = 25.0
 MIC_CAP_Z0, MIC_CAP_DOME_H = 100.0, 15.0
 MIC_BOTTOM_T = 4.0
@@ -212,13 +213,13 @@ def lever(side: str) -> cq.Shape:
     L: pad sub butonul stâng (x -68..-48), grindă la y 14..22, pin la (-2, 27) → braț 60/40.
     R: pad sub butonul drept (x 48..68), grindă la y -22..-14 (x 30..62), pin la (45.8, 27) → braț 16.2/10.8."""
     if side == "l":
-        body = box(-LEV_OUT, -48.0, -17.0, BEAM_Y + 3.0, LEV_Z0, LEV_Z1)          # pad + legătură la grindă
-        body = body.fuse(box(-56.0, LEV_TIP_X, BEAM_Y - 3.0, BEAM_Y + 3.0, LEV_Z0, LEV_Z1))
+        body = box(-LEV_OUT, -48.0, -17.0, BEAM_Y + 4.0, LEV_Z0, LEV_Z1)          # pad + legătură la grindă
+        body = body.fuse(box(-56.0, LEV_TIP_X, BEAM_Y - 4.0, BEAM_Y + 4.0, LEV_Z0, LEV_Z1))
         lx, lz = LEV_PIVOT_L
         yc = BEAM_Y
     else:
-        body = box(49.5, LEV_OUT, -BEAM_Y - 3.0, 17.0, LEV_Z0, LEV_Z1)
-        body = body.fuse(box(30.0, 62.0, -BEAM_Y - 3.0, -BEAM_Y + 3.0, LEV_Z0, LEV_Z1))
+        body = box(49.5, LEV_OUT, -BEAM_Y - 4.0, 17.0, LEV_Z0, LEV_Z1)
+        body = body.fuse(box(30.0, 62.0, -BEAM_Y - 4.0, -BEAM_Y + 4.0, LEV_Z0, LEV_Z1))
         lx, lz = LEV_PIVOT_R
         yc = -BEAM_Y
     body = body.cut(cyl(SEAR_PIN_R, 16.0, base=(lx, yc - 8, lz), direction=(0, 1, 0)))
@@ -232,7 +233,7 @@ def pin(length: float = 22.0) -> cq.Shape:
 def button() -> cq.Shape:
     """Local z: 0 = talpa capului (46), cap 0..8.5, tijă -16..0."""
     cap = cyl(BTN_CAP_R, BTN_CAP_H - 1.5)
-    body = cap.fuse(cyl(BTN_STEM_R, 16.0, base=(0, 0, -16.0)))
+    body = cap.fuse(cyl(BTN_STEM_R, BTN_STEM_LEN, base=(0, 0, -BTN_STEM_LEN)))
     body = cq.Workplane(obj=body).faces(">Z").edges().chamfer(1.4).val()
     return body.clean()
 
@@ -250,6 +251,8 @@ def mic() -> cq.Shape:
 
     add_arc_chain(pts, arcs, dome, [zc, zc + 4.0, zc + 8.0, zc + 11.5, zc + 13.6, MIC_LEN])
     outer = revolve_xz(pts, arcs)
+    # inel la baza capului (ca la microfoanele clasice)
+    outer = outer.fuse(cyl(MIC_CAP_R + 1.0, 5.0, base=(0, 0, MIC_CAP_Z0 - 6.0)))
     # interior: fund plin 4 mm, apoi țeavă Ø50 până la 160, apoi dom interior (vârf ne-degenerat)
     ip = [(0, MIC_BOTTOM_T), (MIC_BORE_R, MIC_BOTTOM_T), (MIC_BORE_R, zc)]
     iarc = {}
@@ -262,8 +265,15 @@ def mic() -> cq.Shape:
     ip.append((0.0, zc + 13.6))
     inner = revolve_xz(ip, iarc)
     solid = outer.cut(inner)
-    for zg in (118.0, 130.0, 142.0):
-        ring = cyl(MIC_CAP_R + 1, 2.2, base=(0, 0, zg - 1.1)).cut(cyl(MIC_CAP_R - 0.7, 2.2, base=(0, 0, zg - 1.1)))
+    # grilaj: 20 fante verticale pe cap (z 110..156), taiate 3 mm in perete
+    for i in range(20):
+        ang = (360.0 / 20) * i
+        slot = box(MIC_BORE_R - 1.0, MIC_CAP_R + 2.0, -1.6, 1.6, 110.0, 158.0)
+        slot = slot.rotate(cq.Vector(0, 0, 0), cq.Vector(0, 0, 1), ang)
+        solid = solid.cut(slot)
+    # doua canale orizontale fine, intre fante
+    for zg in (108.0, 160.0):
+        ring = cyl(MIC_CAP_R + 1, 2.0, base=(0, 0, zg - 1.0)).cut(cyl(MIC_CAP_R - 1.2, 2.0, base=(0, 0, zg - 1.0)))
         solid = solid.cut(ring)
     return solid.clean()
 

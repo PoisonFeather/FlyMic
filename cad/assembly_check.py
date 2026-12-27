@@ -42,8 +42,8 @@ piston = mv(V.piston(), V.PISTON_ARMED_Z)
 latch = V.latch()
 lev_l = V.lever("l")
 lev_r = V.lever("r")
-btn_l = mv(V.button(), V.LID_Z0, dx=-V.BTN_X)
-btn_press = mv(V.button(), V.LID_Z0 - 4.0, dx=-V.BTN_X)
+btn_l = mv(V.button(), V.LID_Z1, dx=-V.BTN_X)   # talpa capului pe fata de sus a capacului
+btn_press = mv(V.button(), V.LID_Z1 - 4.0, dx=-V.BTN_X)
 
 chk("piston armed ∩ base", piston, base)
 chk("piston armed ∩ lid", piston, lid)

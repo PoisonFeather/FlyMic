@@ -8,6 +8,26 @@ const LABELS = { pink: 'ROZ', blue: 'ALBASTRU', green: 'VERDE', yellow: 'GALBEN'
 const CHANCE_WORDS = ['', '', 'A doua șansă', 'A treia șansă', 'A patra șansă'];
 
 let songs = [];
+let allSongs = [];
+const FILTER_KEY = 'flymic.filters.v1';
+const DECADES = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020];
+const GENRES = ['rock', 'metal', 'pop', 'hiphop', 'electronic', 'rnb', 'punk', 'indie', 'country', 'folk', 'jazz', 'blues', 'classical', 'latin', 'film', 'reggae', 'funk', 'schlager', 'world'];
+let filters = { artists: '', decades: [], genres: [] };
+try { const f = JSON.parse(localStorage.getItem(FILTER_KEY)); if (f && typeof f === 'object') filters = { artists: f.artists || '', decades: f.decades || [], genres: f.genres || [] }; } catch {}
+let lobby = { code: null, players: [], timer: null };
+function saveFilters() { try { localStorage.setItem(FILTER_KEY, JSON.stringify(filters)); } catch {} }
+function filterSongs(all, f) {
+  const artists = String(f.artists || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  return all.filter((s) => {
+    if (f.decades.length && !f.decades.includes(Math.floor(s.year / 10) * 10)) return false;
+    if (f.genres.length && !f.genres.includes(s.genre || '')) return false;
+    if (artists.length) {
+      const hay = `${s.artist} ${s.title}`.toLowerCase();
+      if (!artists.some((a) => hay.includes(a))) return false;
+    }
+    return true;
+  });
+}
 let byId = new Map();
 let game = null;
 let spinning = false;
@@ -125,6 +145,12 @@ setInterval(() => {
 
 // ---------- actions ----------
 function startGame() {
+  songs = filterSongs(allSongs, filters);
+  if (songs.length < 15) {
+    flash = `Filtrul lasă doar ${songs.length} piese — slăbește filtrul (minim 15).`;
+    render();
+    return;
+  }
   try {
     game = R.createGame({ songs, names: tempNames.slice(0, tempCount), playlistShare: defaultPlaylistShare() });
   } catch {
@@ -215,6 +241,104 @@ function scoreHTML(open = false) {
   </details>`;
 }
 
+function renderJoin(code) {
+  app.innerHTML = `
+    <div class="center"><h1>🎤 FlyMic</h1><p class="muted">Intri în jocul gazdei</p></div>
+    <div class="card">
+      <label>Numele tău</label>
+      <input id="jName" autocomplete="off" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #0002;font:inherit">
+      <button class="btn btn-primary btn-big" id="jGo">Intră în joc</button>
+      <p class="small muted" id="jMsg"></p>
+    </div>`;
+  $('#jGo').onclick = async () => {
+    const name = ($('#jName').value || '').trim();
+    const msg = $('#jMsg');
+    if (!name) { msg.textContent = 'Scrie-ți numele.'; return; }
+    try {
+      const r = await fetch(`/api/room/${code}/join`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'eroare');
+      localStorage.setItem('flymic.player', name);
+      waitJoin(code, name);
+    } catch (e) { msg.textContent = 'Eroare: ' + e.message; }
+  };
+  const saved = localStorage.getItem('flymic.player');
+  if (saved) $('#jName').value = saved;
+}
+function waitJoin(code, name) {
+  app.innerHTML = `<div class="center"><h1>🎤 FlyMic</h1>
+    <p class="muted">Salut, <b>${esc(name)}</b>! Ești în cameră <b>${esc(code)}</b>.</p>
+    <p class="muted" id="jTeam">Așteaptă să înceapă jocul…</p></div>`;
+  const tick = async () => {
+    try {
+      const r = await fetch(`/api/room/${code}`);
+      if (!r.ok) return;
+      const d = await r.json();
+      if (d.teams) {
+        const my = d.teams.findIndex((t) => t.some((n) => n.toLowerCase() === name.toLowerCase()));
+        $('#jTeam').innerHTML = my >= 0
+          ? `Ești în <b>${esc((d.teams[my][0] || `Echipa ${my + 1}`))}</b> (echipa ${my + 1}): ${esc(d.teams[my].join(', '))}<br>Jocul a început — distracție!`
+          : 'Jocul a început!';
+        clearInterval(joinTimer);
+      }
+    } catch {}
+  };
+  let joinTimer = setInterval(tick, 2000);
+  tick();
+}
+
+function lobbyHTML() {
+  const link = lobby.code ? `${location.origin}/?join=${lobby.code}` : '';
+  const list = lobby.players.length ? lobby.players.map((n) => esc(n)).join(', ') : '— încă nimeni —';
+  return `<details class="lobby" style="margin-top:14px">
+    <summary>👥 Jucători pe telefoanele lor (echipe random)</summary>
+    <p class="small muted">Le dai linkul, fiecare își scrie numele, apoi tragi echipele la întâmplare.</p>
+    ${lobby.code ? `<input readonly id="lbLink" value="${esc(link)}" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #0002;font:inherit;margin:6px 0">` : ''}
+    <button class="btn" id="lbMake">${lobby.code ? '🔄 Link nou' : '🔗 Creează link pentru jucători'}</button>
+    <p class="small" id="lbPlayers">Jucători: ${list}</p>
+    <button class="btn" id="lbTeams" ${lobby.players.length < 2 ? 'disabled' : ''}>🎲 Formează echipe random (${tempCount})</button>
+  </details>`;
+}
+function wireLobby() {
+  const mk = $('#lbMake');
+  if (mk) mk.onclick = async () => {
+    if (lobby.timer) { clearInterval(lobby.timer); lobby.timer = null; }
+    try {
+      const r = await fetch('/api/room', { method: 'POST' });
+      const d = await r.json();
+      lobby = { code: d.code, players: [], timer: null };
+      renderSetup();
+      lobby.timer = setInterval(async () => {
+        try {
+          const rr = await fetch(`/api/room/${lobby.code}`);
+          if (!rr.ok) return;
+          const dd = await rr.json();
+          if (dd.players.length !== lobby.players.length) {
+            lobby.players = dd.players;
+            const el = $('#lbPlayers');
+            if (el) el.textContent = 'Jucători: ' + dd.players.join(', ');
+            const tb = $('#lbTeams');
+            if (tb) tb.disabled = dd.players.length < 2;
+          }
+        } catch {}
+      }, 1500);
+    } catch (e) { flash = 'Nu am putut crea camera.'; renderSetup(); }
+  };
+  const tb = $('#lbTeams');
+  if (tb) tb.onclick = async () => {
+    const names = lobby.players.slice();
+    for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
+    const n = Math.max(2, Math.min(4, tempCount));
+    const teams = Array.from({ length: n }, () => []);
+    names.forEach((nm, i) => teams[i % n].push(nm));
+    tempNames = teams.map((t, i) => t[0] || `Echipa ${i + 1}`);
+    tempCount = n;
+    try { await fetch(`/api/room/${lobby.code}/teams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ teams }) }); } catch {}
+    flash = `Echipe: ${teams.map((t, i) => `${tempNames[i]} (${t.join(', ')})`).join(' · ')}`;
+    renderSetup();
+  };
+}
+
 const restartHTML = () => `<div class="footer-restart"><button class="btn btn-ghost btn-restart" id="restart">↺ Joc nou (restart)</button></div>`;
 function wireRestart() {
   const b = $('#restart');
@@ -224,6 +348,7 @@ function wireRestart() {
     if (restartArm && now - restartArm < 3000) {
       restartArm = 0;
       game = null;
+    songs = allSongs;
       placeReady = false;
       flash = '';
       spinstop();
@@ -263,6 +388,15 @@ function renderSetup() {
       <label>Câte echipe jucător?</label>
       <div class="seg" id="teamCount">${seg}</div>
       ${inputs}
+      <details class="filters" style="margin-top:14px">
+        <summary>🎚️ Filtre: artiști / decenii / genuri</summary>
+        <label class="small muted">Artiști (despărțiți cu virgulă)</label>
+        <input id="fArt" autocomplete="off" value="${esc(filters.artists)}" placeholder="Eminem, AC/DC, Biggie" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #0002;font:inherit;margin:4px 0 8px">
+        <div class="chips" id="fDec">${DECADES.map((d) => `<button type="button" class="btn chip ${filters.decades.includes(d) ? 'on' : ''}" data-dec="${d}">${String(d).slice(2)}s</button>`).join('')}</div>
+        <div class="chips" id="fGen">${GENRES.map((g) => `<button type="button" class="btn chip ${filters.genres.includes(g) ? 'on' : ''}" data-gen="${g}">${g}</button>`).join('')}</div>
+        <p class="small muted" id="fCount"></p>
+      </details>
+      ${lobbyHTML()}
       <button class="btn btn-primary btn-big" id="start">Începe jocul</button>
       <p class="small muted">Fiecare echipă primește o piesă de start cu anul vizibil. Primul la ${R.WIN_CARDS} piese ordonate corect câștigă.</p>
       <details class="addpl">
@@ -290,6 +424,32 @@ function renderSetup() {
     readNames();
     startGame();
   };
+  const updCount = () => {
+    const n = filterSongs(allSongs, filters).length;
+    const el = $('#fCount');
+    if (el) el.textContent = `${n} piese trec de filtre (din ${allSongs.length}). ` + (n < 15 ? 'Prea puține — slăbește filtrele.' : '');
+  };
+  $('#fArt') && ($('#fArt').oninput = (e) => { filters.artists = e.target.value; saveFilters(); updCount(); });
+  $$('[data-dec]').forEach((b) => {
+    b.onclick = () => {
+      const d = Number(b.dataset.dec);
+      filters.decades = filters.decades.includes(d) ? filters.decades.filter((x) => x !== d) : [...filters.decades, d];
+      b.classList.toggle('on', filters.decades.includes(d));
+      saveFilters();
+      updCount();
+    };
+  });
+  $$('[data-gen]').forEach((b) => {
+    b.onclick = () => {
+      const g = b.dataset.gen;
+      filters.genres = filters.genres.includes(g) ? filters.genres.filter((x) => x !== g) : [...filters.genres, g];
+      b.classList.toggle('on', filters.genres.includes(g));
+      saveFilters();
+      updCount();
+    };
+  });
+  updCount();
+  wireLobby();
   const spGo = $('#spGo');
   if (spGo) spGo.onclick = async () => {
     const url = ($('#spUrl')?.value || '').trim();
@@ -503,6 +663,7 @@ function renderWon() {
     <button class="btn btn-primary btn-big" id="newgame">Joc nou</button>`;
   $('#newgame').onclick = () => {
     game = null;
+    songs = allSongs;
     save();
     stopAudio();
     render();
@@ -529,8 +690,11 @@ function render() {
   try {
     const r = await fetch('/api/catalog');
     const data = await r.json();
-    songs = data.songs;
+    allSongs = data.songs;
+    songs = allSongs;
     byId = new Map(songs.map((s) => [s.id, s]));
+    const joinCode = new URLSearchParams(location.search).get('join');
+    if (joinCode) { renderJoin(joinCode.toUpperCase()); return; }
   } catch {
     app.innerHTML = '<p class="center">Nu am putut încărca catalogul.</p>';
     return;
@@ -556,6 +720,7 @@ function render() {
     }
     if (!ok) {
       game = null;
+    songs = allSongs;
       save();
     }
   }

@@ -101,8 +101,8 @@ if (ASM) {
   await part('latch', GREY, {});
   await part('lever_l', GREY, {});
   await part('lever_r', GREY, {});
-  await part('button', RED, { x: -62, y: 46 });
-  await part('button', RED, { x: 62, y: 46 });
+  await part('button', RED, { x: -62, y: 52 });
+  await part('button', RED, { x: 62, y: 52 });
   await part('mic', RED, { y: 66 });
   for (const m of scene.children) if (m.isMesh && (m.material.color.getHex() === DARK)) { m.material.transparent = true; m.material.opacity = 0.18; m.material.depthWrite = false; }
 } else {
