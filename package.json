@@ -7,11 +7,9 @@
     "start": "node server/index.mjs",
     "test": "node --test test/",
     "pool": "node scripts/build-pool.mjs",
-    "cad": "node scripts/cad.mjs"
+    "cad": "bash scripts/cad.sh"
   },
   "dependencies": {
-    "express": "^5.1.0",
-    "@jscad/modeling": "^2.12.4",
-    "@jscad/stl-serializer": "^2.1.21"
+    "express": "^5.1.0"
   }
 }

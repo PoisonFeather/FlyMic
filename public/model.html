@@ -20,11 +20,11 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud">
-  <h1>FlyMic — lansatorul (v2)</h1>
-  <p><span class="sw" style="background:#c9413b"></span>Microfon: 2 jumătăți + inel · 60×60×190 mm</p>
-  <p><span class="sw" style="background:#3a3f4b"></span>Bază Ø90×150: baril Ø46, canal zăvor, boss buton</p>
-  <p><span class="sw" style="background:#8a7f72"></span>Talpă cu tijă + taler + zăvor (sear) + buton + pin</p>
-  <p style="font-size:12px;opacity:.75">Trage pentru rotire · scroll/pinch zoom. STL-uri: <a href="/stl/base_shell.stl">bază</a>, <a href="/stl/sear.stl">zăvor</a>, <a href="/stl/mic_shell_a.stl">microfon</a></p>
+  <h1>FlyMic — lansator v3 (CadQuery)</h1>
+  <p><span class="sw" style="background:#c9413b"></span>Microfon: 2 jumătăți + inel · Ø62×190 mm</p>
+  <p><span class="sw" style="background:#3a3f4b"></span>Bază Ø90×150 din 2 jumătăți (chenar + canal zăvor ascuns)</p>
+  <p><span class="sw" style="background:#8a7f72"></span>Talpă (arc + tijă) · taler · zăvor · buton bombat · pin</p>
+  <p style="font-size:12px;opacity:.75">Trage pentru rotire · scroll/pinch zoom. STL-uri: <a href="/stl/base_a.stl">bază</a>, <a href="/stl/sear.stl">zăvor</a>, <a href="/stl/mic_a.stl">microfon</a></p>
 </div>
 <script type="module">
 import * as THREE from 'three';
@@ -46,6 +46,21 @@ controls.autoRotate = true;
 controls.autoRotateSpeed = 1.2;
 controls.enableDamping = true;
 
+// camera preset from the hash: #az=40&el=20&dist=620&rot=0
+{
+  const hp = new URLSearchParams(location.hash.slice(1));
+  const az = ((Number(hp.get('az')) || 40) * Math.PI) / 180;
+  const el = ((Number(hp.get('el')) || 18) * Math.PI) / 180;
+  const dist = Number(hp.get('dist')) || 620;
+  controls.target.set(Number(hp.get('tx')) || 0, Number(hp.get('ty')) || 80, Number(hp.get('tz')) || 50);
+  camera.position.set(
+    controls.target.x + Math.sin(az) * dist * Math.cos(el),
+    controls.target.y + Math.sin(el) * dist,
+    controls.target.z + Math.cos(az) * dist * Math.cos(el),
+  );
+  controls.autoRotate = hp.get('rot') !== '0';
+}
+
 scene.add(new THREE.HemisphereLight('#fff6e8', '#6b5b4b', 1.25));
 const sun = new THREE.DirectionalLight('#ffffff', 1.6);
 sun.position.set(160, 320, 200);
@@ -60,6 +75,7 @@ scene.add(grid);
 
 const loader = new STLLoader();
 const RED = 0xc9413b, DARK = 0x3a3f4b, GREY = 0x8a7f72;
+const ASM = new URLSearchParams(location.search).get('asm') === '1';
 
 async function part(name, color, { x = 0, y = 0, z = 0, drop = false } = {}) {
   const geom = await loader.loadAsync(`/stl/${name}.stl`);
@@ -76,19 +92,30 @@ async function part(name, color, { x = 0, y = 0, z = 0, drop = false } = {}) {
   return mesh;
 }
 
-// Microfonul în stânga (cele două jumătăți + inelul de spumă)
-await part('mic_shell_a', RED, { x: -125 });
-await part('mic_shell_b', RED, { x: -125 });
-await part('mic_head_ring', DARK, { x: -125, y: 168 });
-// Baza în centru
-await part('base_shell', DARK, { x: 15 });
-// Talpa cu tija de ghidare, în dreapta
-await part('floor_plate', GREY, { x: 135, drop: true });
-// Piesele mici în față: taler, zăvor, buton, pin
-await part('piston', GREY, { x: -65, z: 110, drop: true });
-await part('sear', GREY, { x: -15, z: 110, drop: true });
-await part('button', RED, { x: 35, z: 110, drop: true });
-await part('pivot_pin', GREY, { x: 85, z: 110, drop: true });
+if (ASM) {
+  // vederea asamblată: microfonul armat în bază (z +77), taler armat (+62), butonul în bezel
+  await part('base_a', DARK, {});
+  await part('base_b', DARK, {});
+  await part('floor_plate', GREY, {});
+  await part('piston', GREY, { y: 62 });
+  await part('sear', GREY, {});
+  await part('button', RED, { x: 44, y: 109 });
+  await part('mic_a', RED, { y: 77 });
+  await part('mic_b', RED, { y: 77 });
+  await part('mic_head_ring', DARK, { y: 77 + 146 });
+} else {
+  // piesele separate
+  await part('mic_a', RED, { x: -125 });
+  await part('mic_b', RED, { x: -125 });
+  await part('mic_head_ring', DARK, { x: -125, y: 146 });
+  await part('base_a', DARK, { x: 15 });
+  await part('base_b', DARK, { x: 15 });
+  await part('floor_plate', GREY, { x: 135, drop: true });
+  await part('piston', GREY, { x: -65, z: 110, drop: true });
+  await part('sear', GREY, { x: -15, z: 110, drop: true });
+  await part('button', RED, { x: 35, z: 110, drop: true });
+  await part('pivot_pin', GREY, { x: 85, z: 110, drop: true });
+}
 
 function resize() {
   const w = innerWidth, h = innerHeight;
