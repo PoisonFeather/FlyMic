@@ -174,6 +174,10 @@ def lid() -> cq.Shape:
     # găurile butoanelor
     for sx in (-1, 1):
         body = body.cut(cyl(BTN_CAP_R + 0.3, LID_T + 2, base=(sx * BTN_X, 0, LID_Z0 - 1)))
+    # cârlige pentru banda elastică (varianta fără arc): 2 tije "T" pe dedesubtul capacului, la y = ±42
+    for sy in (-1, 1):
+        body = body.fuse(cyl(4.0, 10.0, base=(0, sy * 42.0, LID_Z0 - 10.0)))             # tjă Ø8
+        body = body.fuse(cyl(1.75, 16.0, base=(-8, sy * 42.0, LID_Z0 - 10.0), direction=(1, 0, 0)))  # pin Ø3.5 pe X
     # găuri de șurub cu scaun
     for sx in (-80.0, 80.0):
         for sy in (-40.0, 40.0):
@@ -193,6 +197,8 @@ def piston() -> cq.Shape:
     body = body.fuse(cyl(STEM_R, STEM_LEN + 1, base=(0, 0, PLATE_T - 1)))
     body = body.fuse(cyl(PLAT_R, PLAT_T, base=(0, 0, PLATE_T + STEM_LEN)))
     body = cq.Workplane(obj=body).faces(">Z").edges().chamfer(0.8).val()
+    # canal pe dedesubt pentru banda elastică (9 mm lat, 2.5 mm adânc, pe Y, peste tot diametrul)
+    body = body.cut(box(-4.5, 4.5, -PLATE_R - 1, PLATE_R + 1, -1.0, 2.5))
     return body.clean()
 
 
