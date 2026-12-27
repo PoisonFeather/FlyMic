@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#17130f">
+  <meta name="theme-color" content="#f6efe4">
   <title>FlyMic</title>
   <link rel="preload" href="fonts/dmsans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -11,6 +11,23 @@
 </head>
 <body>
   <main id="app"></main>
+  <dialog id="help" class="help" aria-labelledby="helpTitle">
+    <h2 id="helpTitle">Cum se joacă</h2>
+    <ul class="help-colours">
+      <li><span class="dot bg-pink"></span><div><b>Roz</b> — spune titlul piesei</div></li>
+      <li><span class="dot bg-blue"></span><div><b>Albastru</b> — artistul sau trupa</div></li>
+      <li><span class="dot bg-green"></span><div><b>Verde</b> — solo sau grupă (duet/feat = grupă)</div></li>
+      <li><span class="dot bg-yellow"></span><div><b>Galben</b> — cântă sau fredonează ~5 secunde (muzica se oprește)</div></li>
+    </ul>
+    <ol class="help-rules">
+      <li>Cine prinde microfonul răspunde la provocarea culorii de pe bază.</li>
+      <li>Greșit? Are o șansă echipa următoare. Dacă greșesc toate, cardul se aruncă.</li>
+      <li>Răspuns corect → echipa pune piesa pe timeline-ul ei, după an.</li>
+      <li>„Arată răspunsul" e pentru cine validează, înainte de Corect/Greșit.</li>
+      <li>Primul la 8 carduri pe timeline câștigă.</li>
+    </ol>
+    <form method="dialog"><button class="btn btn-primary" type="submit">Am înțeles</button></form>
+  </dialog>
   <audio id="clip" preload="auto"></audio>
   <script type="module" src="app.js"></script>
 </body>

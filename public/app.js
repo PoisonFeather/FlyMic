@@ -34,6 +34,17 @@ let spinning = false;
 let placeReady = false;
 let tempNames = ['Echipa 1', 'Echipa 2', 'Echipa 3', 'Echipa 4'];
 let tempCount = 2;
+const SETUP_KEY = 'flymic.setup.v1';
+try {
+  const st = JSON.parse(localStorage.getItem(SETUP_KEY));
+  if (st && typeof st === 'object') {
+    if (Array.isArray(st.names)) tempNames = [0, 1, 2, 3].map((i) => String(st.names[i] ?? '').trim() || `Echipa ${i + 1}`);
+    if ([2, 3, 4].includes(Number(st.count))) tempCount = Number(st.count);
+  }
+} catch {}
+function saveSetup() {
+  try { localStorage.setItem(SETUP_KEY, JSON.stringify({ names: tempNames, count: tempCount })); } catch {}
+}
 let flash = '';
 let restartArm = 0;
 let launchTimer = null;
@@ -56,10 +67,13 @@ const SVG = {
 };
 
 function topbarHTML() {
-  const round = game ? Math.max(1, game.used.length - game.names.length + 1) : 1;
+  const round = game ? Math.max(1, game.used.length - game.names.length) : 1;
   return `<header class="topbar">
     <span class="brand"><span class="brand-mark" aria-hidden="true">${SVG.vinyl}</span><span class="brand-name">FlyMic</span></span>
-    ${game && game.phase !== 'won' ? `<span class="round">Runda ${round}</span>` : ''}
+    <span class="topbar-right">
+      ${game && game.phase !== 'won' ? `<span class="round">Runda ${round}</span>` : ''}
+      <button class="icon-btn js-help" type="button" aria-label="Cum se joacă">?</button>
+    </span>
   </header>`;
 }
 function stepHTML(n, label) {
@@ -166,10 +180,18 @@ setInterval(() => {
   if (pb.dataset.state !== btnState) {
     pb.dataset.state = btnState;
     pb.innerHTML = playing ? `${SVG.replay} Reia de la început` : `${SVG.play} Ascultă piesa`;
-    pb.className = playing ? 'btn btn-big' : 'btn btn-big btn-primary';
+    pb.className = 'btn btn-big';
   }
   if (pg) pg.style.width = `${Math.min(100, (audio.currentTime / dur) * 100)}%`;
 }, 400);
+
+// ---------- „Cum se joacă" (dialog static din index.html) ----------
+const helpDlg = document.getElementById('help');
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest ? e.target.closest('.js-help') : null;
+  if (btn && helpDlg) { e.preventDefault(); if (!helpDlg.open) helpDlg.showModal(); }
+});
+if (helpDlg) helpDlg.addEventListener('click', (e) => { if (e.target === helpDlg) helpDlg.close(); });
 
 // ---------- actions ----------
 function startGame() {
@@ -189,7 +211,7 @@ function startGame() {
   placeReady = false;
   spinstop();
   save();
-  render();
+  nextSong(); // prima piesă pornește direct, fără un ecran „Gata de o piesă nouă?"
 }
 function spinstop() {
   clearTimeout(launchTimer);
@@ -329,14 +351,11 @@ function waitJoin(code, name) {
 function lobbyHTML() {
   const link = lobby.code ? `${location.origin}/?join=${lobby.code}` : '';
   const list = lobby.players.length ? lobby.players.map((n) => esc(n)).join(', ') : '— încă nimeni —';
-  return `<details class="fold lobby">
-    <summary>Jucători pe telefoanele lor (echipe random)</summary>
-    <p class="small muted">Le dai linkul, fiecare își scrie numele, apoi tragi echipele la întâmplare.</p>
+  return `<p class="small muted">Le dai linkul, fiecare își scrie numele, apoi tragi echipele la întâmplare.</p>
     ${lobby.code ? `<input readonly id="lbLink" value="${esc(link)}">` : ''}
     <button class="btn" id="lbMake">${lobby.code ? 'Link nou' : 'Creează link pentru jucători'}</button>
     <p class="small" id="lbPlayers">Jucători: ${list}</p>
-    <button class="btn" id="lbTeams" ${lobby.players.length < 2 ? 'disabled' : ''}>Formează echipe random (${tempCount})</button>
-  </details>`;
+    <button class="btn" id="lbTeams" ${lobby.players.length < 2 ? 'disabled' : ''}>Formează echipe random (${tempCount})</button>`;
 }
 function wireLobby() {
   const mk = $('#lbMake');
@@ -431,33 +450,46 @@ function renderSetup() {
       ${inputs}
       <button class="btn btn-primary btn-big" id="start">Începe jocul</button>
       <p class="hint">Fiecare echipă primește o piesă de start cu anul vizibil. Primul la ${R.WIN_CARDS} piese ordonate corect câștigă.</p>
+      <button type="button" class="link-btn js-help">Cum se joacă?</button>
     </div>
-    <details class="fold filters">
-      <summary>Filtre: artiști, decenii, genuri</summary>
-      <label class="small">Artiști (despărțiți cu virgulă)</label>
-      <input id="fArt" class="inp" autocomplete="off" value="${esc(filters.artists)}" placeholder="Eminem, AC/DC, Biggie">
-      <div class="chips" id="fDec">${DECADES.map((d) => `<button type="button" class="btn chip ${filters.decades.includes(d) ? 'on' : ''}" data-dec="${d}">${String(d).slice(2)}s</button>`).join('')}</div>
-      <div class="chips" id="fGen">${GENRES.map((g) => `<button type="button" class="btn chip ${filters.genres.includes(g) ? 'on' : ''}" data-gen="${g}">${g}</button>`).join('')}</div>
-      <p class="small muted" id="fCount"></p>
-    </details>
-    ${lobbyHTML()}
-    <details class="fold addpl">
-      <summary>Adaugă un playlist din Spotify</summary>
-      <p class="small muted">Lipește linkul unui playlist public (open.spotify.com/playlist/...). Piesele se adaugă la bibliotecă (dubstep-ul e sărit automat) și intră pe loc în pool.</p>
-      <input id="spUrl" class="inp" autocomplete="off" placeholder="https://open.spotify.com/playlist/...">
-      <button class="btn" id="spGo">Importă în bibliotecă</button>
-      <p class="small" id="spMsg"></p>
+    <details class="fold options">
+      <summary>Opțiuni</summary>
+      <div class="opt-block filters">
+        <h3 class="opt-title">Filtre</h3>
+        <label class="small">Artiști (despărțiți cu virgulă)</label>
+        <input id="fArt" class="inp" autocomplete="off" value="${esc(filters.artists)}" placeholder="Eminem, AC/DC, Biggie">
+        <div class="chips" id="fDec">${DECADES.map((d) => `<button type="button" class="btn chip ${filters.decades.includes(d) ? 'on' : ''}" data-dec="${d}">${String(d).slice(2)}s</button>`).join('')}</div>
+        <div class="chips" id="fGen">${GENRES.map((g) => `<button type="button" class="btn chip ${filters.genres.includes(g) ? 'on' : ''}" data-gen="${g}">${g}</button>`).join('')}</div>
+        <p class="small muted" id="fCount"></p>
+      </div>
+      <div class="opt-block lobby">
+        <h3 class="opt-title">Jucători pe telefoanele lor</h3>
+        ${lobbyHTML()}
+      </div>
+      <div class="opt-block addpl">
+        <h3 class="opt-title">Playlist Spotify</h3>
+        <p class="small muted">Lipește linkul unui playlist public (open.spotify.com/playlist/...). Piesele se adaugă la bibliotecă (dubstep-ul e sărit automat) și intră pe loc în pool.</p>
+        <input id="spUrl" class="inp" autocomplete="off" placeholder="https://open.spotify.com/playlist/...">
+        <button class="btn" id="spGo">Importă în bibliotecă</button>
+        <p class="small" id="spMsg"></p>
+      </div>
     </details>`;
   const readNames = () => {
     for (let i = 0; i < tempCount; i++) {
       const el = $(`#n${i}`);
       if (el) tempNames[i] = el.value.trim() || `Echipa ${i + 1}`;
     }
+    saveSetup();
   };
+  for (let i = 0; i < tempCount; i++) {
+    const el = $(`#n${i}`);
+    if (el) el.oninput = () => { tempNames[i] = el.value.trim() || `Echipa ${i + 1}`; saveSetup(); };
+  }
   $$('[data-count]').forEach((b) => {
     b.onclick = () => {
       readNames();
       tempCount = Number(b.dataset.count);
+      saveSetup();
       renderSetup();
     };
   });
@@ -724,7 +756,7 @@ function renderRevealed() {
   $('#next').onclick = () => {
     game = R.nextRound(game);
     save();
-    render();
+    nextSong(); // trage piesa următoare și pornește muzica din același tap
   };
   wireRestart();
 }
