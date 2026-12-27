@@ -172,3 +172,35 @@ test('drawSong cu playlistShare:1 alege din playlist cât are piese, apoi cade p
   assert.equal(songs.find((s) => s.id === st.current).source, 'hitster');
   assert.equal(new Set(st.used).size, st.used.length);
 });
+
+test('3 echipe: 3 carduri de start, rotație până la a treia greșeală', () => {
+  let st = R.createGame({ songs, names: ['A', 'B', 'C'], rng: () => 0 });
+  assert.equal(st.names.length, 3);
+  assert.equal(st.timelines.length, 3);
+  assert.equal(st.used.length, 3);
+  assert.equal(new Set(st.used).size, 3);
+  st = R.drawSong(st, songs, () => 0);
+  st = R.launch(st, () => 0);
+  st = R.catchBy(st, 2);
+  assert.equal(st.answering, 2);
+  st = R.answer(st, false);
+  assert.equal(st.attempts, 2);
+  assert.equal(st.answering, 0);
+  assert.equal(st.phase, 'challenge');
+  st = R.answer(st, false);
+  assert.equal(st.attempts, 3);
+  assert.equal(st.answering, 1);
+  st = R.answer(st, false);
+  assert.equal(st.phase, 'revealed');
+});
+
+test('4 echipe: fiecare primește start; validSlot refuză echipa inexistentă', () => {
+  const st = R.createGame({ songs, names: ['A', 'B', 'C', 'D'], rng: () => 0.1 });
+  assert.equal(st.timelines.length, 4);
+  assert.equal(new Set(st.used).size, 4);
+  const bad = { ...st, phase: 'place', current: 'b', placementTeam: 4, timelines: [['a'], ['a'], ['a'], ['a']] };
+  assert.equal(R.validSlot(bad, songs, 0), false);
+  const good = { ...st, phase: 'place', current: 'b', placementTeam: 3, timelines: [['a'], ['a'], ['a'], ['a']] };
+  assert.equal(R.validSlot(good, songs, 1), true);
+  assert.equal(R.place(good, songs, 1).timelines[3].length, 2);
+});

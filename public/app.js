@@ -5,14 +5,18 @@ const app = document.getElementById('app');
 const audio = document.getElementById('clip');
 
 const LABELS = { pink: 'ROZ', blue: 'ALBASTRU', green: 'VERDE', yellow: 'GALBEN' };
+const CHANCE_WORDS = ['', '', 'A doua șansă', 'A treia șansă', 'A patra șansă'];
 
 let songs = [];
 let byId = new Map();
 let game = null;
 let spinning = false;
 let placeReady = false;
-let tempNames = ['Echipa 1', 'Echipa 2'];
+let tempNames = ['Echipa 1', 'Echipa 2', 'Echipa 3', 'Echipa 4'];
+let tempCount = 2;
 let flash = '';
+let restartArm = 0;
+let launchTimer = null;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const songOf = (id) => byId.get(id);
@@ -87,14 +91,20 @@ setInterval(() => {
 // ---------- actions ----------
 function startGame() {
   try {
-    game = R.createGame({ songs, names: tempNames, playlistShare: defaultPlaylistShare() });
+    game = R.createGame({ songs, names: tempNames.slice(0, tempCount), playlistShare: defaultPlaylistShare() });
   } catch {
     flash = 'Nu am destule piese în pool.';
     render();
     return;
   }
+  placeReady = false;
+  spinstop();
   save();
   render();
+}
+function spinstop() {
+  clearTimeout(launchTimer);
+  spinning = false;
 }
 function nextSong() {
   if (!game || game.phase !== 'idle') return;
@@ -112,8 +122,7 @@ function nextSong() {
 }
 function skipToNext(msg) {
   if (!game) return;
-  clearTimeout(launchTimer);
-  spinning = false;
+  spinstop();
   flash = msg || '';
   stopAudio();
   game = R.skipUnavailable(game);
@@ -124,7 +133,6 @@ function skipToNext(msg) {
     nextSong();
   }, 600);
 }
-let launchTimer = null;
 function doLaunch() {
   if (!game || game.phase !== 'listening' || spinning) return;
   spinning = true;
@@ -151,8 +159,10 @@ function doLaunch() {
 // ---------- componente ----------
 function scoreHTML(open = false) {
   if (!game) return '';
-  const sum = [0, 1].map((i) => `${esc(game.names[i])} ${game.timelines[i].length}/${R.WIN_CARDS}`).join(' · ');
-  const rows = [0, 1].map((i) => {
+  const n = game.names.length;
+  const idx = [...Array(n).keys()];
+  const sum = idx.map((i) => `${esc(game.names[i])} ${game.timelines[i].length}/${R.WIN_CARDS}`).join(' · ');
+  const rows = idx.map((i) => {
     const cards = game.timelines[i]
       .map((id) => {
         const s = songOf(id);
@@ -170,7 +180,44 @@ function scoreHTML(open = false) {
   </details>`;
 }
 
+const restartHTML = () => `<div class="footer-restart"><button class="btn btn-ghost btn-restart" id="restart">↺ Joc nou (restart)</button></div>`;
+function wireRestart() {
+  const b = $('#restart');
+  if (!b) return;
+  b.onclick = () => {
+    const now = Date.now();
+    if (restartArm && now - restartArm < 3000) {
+      restartArm = 0;
+      game = null;
+      placeReady = false;
+      flash = '';
+      spinstop();
+      stopAudio();
+      save();
+      render();
+      return;
+    }
+    restartArm = now;
+    b.textContent = '↺ Sigur? Apasă din nou';
+    b.classList.add('btn-bad');
+    setTimeout(() => {
+      restartArm = 0;
+      if (b.isConnected) {
+        b.textContent = '↺ Joc nou (restart)';
+        b.classList.remove('btn-bad');
+      }
+    }, 3000);
+  };
+}
+
 function renderSetup() {
+  const inputs = [...Array(tempCount).keys()]
+    .map((i) => `<label for="n${i}">Echipa ${i + 1}</label>
+      <input type="text" id="n${i}" value="${esc(tempNames[i])}" maxlength="16">`)
+    .join('');
+  const seg = [2, 3, 4]
+    .map((n) => `<button type="button" class="seg-btn${n === tempCount ? ' seg-on' : ''}" data-count="${n}">${n} echipe</button>`)
+    .join('');
   app.innerHTML = `
     <div class="center">
       <h1>🎤 FlyMic</h1>
@@ -178,29 +225,43 @@ function renderSetup() {
     </div>
     ${flash ? `<p class="center muted">${esc(flash)}</p>` : ''}
     <div class="card">
-      <label for="n1">Echipa 1</label>
-      <input type="text" id="n1" value="${esc(tempNames[0])}" maxlength="16">
-      <label for="n2">Echipa 2</label>
-      <input type="text" id="n2" value="${esc(tempNames[1])}" maxlength="16">
+      <label>Câte echipe jucător?</label>
+      <div class="seg" id="teamCount">${seg}</div>
+      ${inputs}
       <button class="btn btn-primary btn-big" id="start">Începe jocul</button>
       <p class="small muted">Fiecare echipă primește o piesă de start cu anul vizibil. Primul la ${R.WIN_CARDS} piese ordonate corect câștigă.</p>
     </div>`;
+  const readNames = () => {
+    for (let i = 0; i < tempCount; i++) {
+      const el = $(`#n${i}`);
+      if (el) tempNames[i] = el.value.trim() || `Echipa ${i + 1}`;
+    }
+  };
+  $$('[data-count]').forEach((b) => {
+    b.onclick = () => {
+      readNames();
+      tempCount = Number(b.dataset.count);
+      renderSetup();
+    };
+  });
   $('#start').onclick = () => {
-    tempNames = [$('#n1').value.trim() || 'Echipa 1', $('#n2').value.trim() || 'Echipa 2'];
+    readNames();
     startGame();
   };
 }
 
 function renderIdle() {
-  const round = Math.max(1, game.used.length - 1);
+  const round = Math.max(1, game.used.length - game.names.length + 1);
   app.innerHTML = `
     ${scoreHTML()}
     <p class="steps">Runda ${round}</p>
     <h2 class="headline">Gata de o piesă nouă?</h2>
     ${flash ? `<p class="center muted">${esc(flash)}</p>` : ''}
     <button class="btn btn-primary btn-big" id="next">▶  Piesa următoare</button>
-    <p class="lead">Muzica pornește imediat. Cine o recunoaște apasă pe butonul de pe bază.</p>`;
+    <p class="lead">Muzica pornește imediat. Cine o recunoaște apasă pe butonul de pe bază.</p>
+    ${restartHTML()}`;
   $('#next').onclick = nextSong;
+  wireRestart();
 }
 
 function renderListening() {
@@ -215,7 +276,8 @@ function renderListening() {
       <button class="btn" id="playBtn">▶  Ascultă piesa</button>
     </div>
     ${spinning ? `<div class="wheel bg-pink" id="wheel">ROZ</div>` : `<button class="btn btn-primary btn-big" id="launch">🎤  Am recunoscut — LANSAT!</button>`}
-    ${spinning ? '' : `<button class="btn btn-ghost" id="skip">Nimeni nu apasă → piesa următoare</button>`}`;
+    ${spinning ? '' : `<button class="btn btn-ghost" id="skip">Nimeni nu apasă → piesa următoare</button>`}
+    ${restartHTML()}`;
 
   // după reload în mijlocul rundei, audio nu are src: îl pregătim pentru butonul „Ascultă piesa”
   if (game.current && audio.dataset.songId !== game.current) {
@@ -227,19 +289,21 @@ function renderListening() {
   if (launch) launch.onclick = doLaunch;
   const skip = $('#skip');
   if (skip) skip.onclick = () => skipToNext('');
+  wireRestart();
 }
 
 function renderCatch() {
   const ch = R.CHALLENGES[game.colour];
+  const buttons = game.names.map((name, i) => `<button class="btn btn-big" data-team="${i}">${esc(name)}</button>`).join('');
   app.innerHTML = `
     ${scoreHTML()}
     <p class="steps">Pasul 2 din 5</p>
     <h2 class="headline">Cine a prins microfonul?</h2>
     <p class="center"><span class="pill bg-${game.colour}">${LABELS[game.colour]}</span></p>
     <p class="lead">Culoarea bazei → provocarea: <b>${esc(ch.label)}</b></p>
-    <button class="btn btn-big" data-team="0">${esc(game.names[0])}</button>
-    <button class="btn btn-big" data-team="1">${esc(game.names[1])}</button>
-    <button class="btn btn-ghost" id="miss">A căzut microfonul — reia lansarea</button>`;
+    ${buttons}
+    <button class="btn btn-ghost" id="miss">A căzut microfonul — reia lansarea</button>
+    ${restartHTML()}`;
   $$('[data-team]').forEach((b) => {
     b.onclick = () => {
       game = R.catchBy(game, Number(b.dataset.team));
@@ -252,15 +316,17 @@ function renderCatch() {
     save();
     render();
   };
+  wireRestart();
 }
 
 function renderChallenge() {
   const ch = R.CHALLENGES[game.colour];
-  const second = game.attempts === 2;
+  const word = CHANCE_WORDS[game.attempts] || `Șansa ${game.attempts}`;
+  const who = esc(game.names[game.answering]);
   app.innerHTML = `
     ${scoreHTML()}
     <p class="steps">Pasul 3 din 5</p>
-    <h2 class="headline">${second ? `A doua șansă: ${esc(game.names[game.answering])}` : `Răspunde: ${esc(game.names[game.answering])}`}</h2>
+    <h2 class="headline">${game.attempts === 1 ? `Răspunde: ${who}` : `${word}: ${who}`}</h2>
     <div class="chal bg-${game.colour}">
       <div class="lbl">${esc(ch.label)}</div>
       <div class="hint">${esc(ch.hint)}</div>
@@ -269,7 +335,8 @@ function renderChallenge() {
     <div class="row">
       <button class="btn btn-good" id="ok">✅  Corect</button>
       <button class="btn btn-bad" id="no">❌  Greșit</button>
-    </div>`;
+    </div>
+    ${restartHTML()}`;
   if (game.colour === 'yellow') {
     audio.pause(); // regula: muzica se oprește înainte de a cânta/fredona
     $('#pause').onclick = () => audio.pause();
@@ -284,6 +351,7 @@ function renderChallenge() {
     save();
     render();
   };
+  wireRestart();
 }
 
 function renderPlace() {
@@ -294,11 +362,13 @@ function renderPlace() {
       <p class="steps">Pasul 4 din 5</p>
       <h2 class="headline">Dă telefonul echipei ${esc(game.names[team])}</h2>
       <p class="lead">Doar ei aleg locul piesei pe timeline — nimeni nu vede titlul încă.</p>
-      <button class="btn btn-primary btn-big" id="ready">Suntem gata →</button>`;
+      <button class="btn btn-primary btn-big" id="ready">Suntem gata →</button>
+      ${restartHTML()}`;
     $('#ready').onclick = () => {
       placeReady = true;
       render();
     };
+    wireRestart();
     return;
   }
   const tl = game.timelines[team];
@@ -315,7 +385,8 @@ function renderPlace() {
     <p class="steps">Pasul 4 din 5 · ${esc(game.names[team])}</p>
     <h2 class="headline">Unde intră piesa?</h2>
     <p class="lead">Apasă pe locul potrivit după anul piesei.</p>
-    ${html}`;
+    ${html}
+    ${restartHTML()}`;
   $$('[data-slot]').forEach((b) => {
     b.onclick = () => {
       game = R.place(game, songs, Number(b.dataset.slot));
@@ -324,6 +395,7 @@ function renderPlace() {
       render();
     };
   });
+  wireRestart();
 }
 
 function renderRevealed() {
@@ -346,12 +418,14 @@ function renderRevealed() {
       <div class="year">${s.year}</div>
     </div>
     ${scoreHTML()}
-    <button class="btn btn-primary btn-big" id="next">Runda următoare →</button>`;
+    <button class="btn btn-primary btn-big" id="next">Runda următoare →</button>
+    ${restartHTML()}`;
   $('#next').onclick = () => {
     game = R.nextRound(game);
     save();
     render();
   };
+  wireRestart();
 }
 
 function renderWon() {
@@ -371,6 +445,7 @@ function renderWon() {
 }
 
 function render() {
+  restartArm = 0;
   if (!game) return renderSetup();
   switch (game.phase) {
     case 'idle': return renderIdle();
@@ -399,13 +474,14 @@ function render() {
   if (game) {
     let ok = false;
     try {
+      const n = Array.isArray(game.names) ? game.names.length : 0;
       ok =
+        n >= 2 &&
+        n <= 4 &&
         Array.isArray(game.timelines) &&
-        game.timelines.length === 2 &&
+        game.timelines.length === n &&
         game.timelines.every((t) => Array.isArray(t)) &&
-        Array.isArray(game.used) &&
-        Array.isArray(game.names) &&
-        game.names.length === 2;
+        Array.isArray(game.used);
       if (ok) {
         const ids = [...game.timelines.flat(), ...(game.current ? [game.current] : [])];
         ok = ids.every((id) => byId.has(id));

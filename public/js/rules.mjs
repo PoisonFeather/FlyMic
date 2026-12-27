@@ -21,20 +21,26 @@ function pickUnused(songs, used, rng, urn) {
   return pool[i];
 }
 
-/** Creează o partidă nouă: două carduri de start (anul vizibil), prioritate = anul mai mic. */
+/** Creează o partidă nouă: câte un card de start per echipă (anul vizibil), prioritate = cel mai mic an. */
 export function createGame({ songs, rng = Math.random, names = ['Echipa 1', 'Echipa 2'], playlistShare = 0 }) {
-  const first = pickUnused(songs, [], rng, null);
-  if (!first) throw new Error('deck empty');
-  const second = pickUnused(songs, [first.id], rng, null);
-  if (!second) throw new Error('deck too small');
-  const priority = first.year <= second.year ? 0 : 1;
+  const safe = (Array.isArray(names) ? names : []).slice(0, 4);
+  const teamNames = safe.length >= 2 ? safe.map((n, i) => String(n ?? '').trim() || `Echipa ${i + 1}`) : ['Echipa 1', 'Echipa 2'];
+  const n = teamNames.length;
+  const start = [];
+  for (let i = 0; i < n; i++) {
+    const pick = pickUnused(songs, start, rng, null);
+    if (!pick) throw new Error(i === 0 ? 'deck empty' : 'deck too small');
+    start.push(pick.id);
+  }
+  const years = start.map((id) => Number(yearOf(songs, id)));
+  const priority = years.indexOf(Math.min(...years));
   return {
     phase: 'idle',
-    names: [names[0] || 'Echipa 1', names[1] || 'Echipa 2'],
-    timelines: [[first.id], [second.id]],
+    names: teamNames,
+    timelines: start.map((id) => [id]),
     priority,
     current: null,
-    used: [first.id, second.id],
+    used: [...start],
     colour: null,
     catcher: null,
     answering: null,
@@ -107,6 +113,7 @@ export function catchBy(state, teamIndex) {
   return next;
 }
 
+/** Răspuns greșit → „a doua șansă" trece în rotație la echipa următoare; fiecare echipă are o încercare. */
 export function answer(state, correct) {
   if (state.phase !== 'challenge') throw new Error(`answer: fază greșită (${state.phase})`);
   const next = clone(state);
@@ -115,9 +122,10 @@ export function answer(state, correct) {
     next.phase = 'place';
     return next;
   }
-  if (next.attempts === 1) {
-    next.attempts = 2;
-    next.answering = 1 - next.answering;
+  const n = next.timelines.length;
+  if (next.attempts < n) {
+    next.attempts += 1;
+    next.answering = (next.answering + 1) % n;
     return next;
   }
   next.placementTeam = null;
@@ -130,7 +138,7 @@ export function answer(state, correct) {
 export function validSlot(state, songs, slotIndex) {
   if (!Number.isInteger(slotIndex) || slotIndex < 0) return false;
   const team = state.placementTeam;
-  if (team !== 0 && team !== 1) return false;
+  if (!Number.isInteger(team) || team < 0 || team >= state.timelines.length) return false;
   const timeline = state.timelines[team];
   if (slotIndex > timeline.length) return false;
   const year = yearOf(songs, state.current);
