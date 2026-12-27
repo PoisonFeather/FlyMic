@@ -329,6 +329,22 @@ def lever(side: str) -> cq.Shape:
     return cq.Workplane(obj=body).edges("|Y").fillet(0.8).val()
 
 
+def spring() -> cq.Shape:
+    """Arcul elicoidal, desenat la lungimea armata (20 mm): OD 31, sarma 2.2, 6 spire."""
+    d = SPRING["wire"]
+    rm = (SPRING["od"] - d) / 2.0
+    h = SPRING["armed"] - d
+    pitch = h / SPRING["coils"]
+    helix = cq.Wire.makeHelix(pitch=pitch, height=h, radius=rm)
+    circle = cq.Workplane("XZ").center(rm, 0).circle(d / 2.0).wire().val() if False else None
+    # section perpendicular to the helix start (helix starts at (rm,0,0) going +Z)
+    prof = cq.Workplane("XY").workplane(offset=0).center(rm, 0).circle(d / 2.0).wire().val()
+    # rotate the profile so it is normal to the start tangent (+Z) -> put it in the XZ plane
+    prof = prof.rotate(cq.Vector(rm, 0, 0), cq.Vector(rm + 1, 0, 0), 90)
+    body = cq.Solid.sweep(prof, [], helix, makeSolid=True)
+    return body.clean()
+
+
 def button() -> cq.Shape:
     cap = cyl(BTN_CAP_R, BTN_CAP_H - 1.5)
     stem = cyl(BTN_STEM_R, BTN_STEM_LEN, base=(0, 0, -BTN_STEM_LEN + 0.5))
@@ -353,6 +369,7 @@ def parts() -> dict[str, cq.Shape]:
         "piston": piston(),
         "mic": mic(),
         "mic_plug": mic_plug(),
+        "spring": spring(),
     }
 
 

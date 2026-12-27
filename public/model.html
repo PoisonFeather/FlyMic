@@ -96,6 +96,7 @@ if (ASM) {
   // vederea asamblată: mic armat peste piedestal, taler armat, butoane pe capac
   await part('base_a', DARK, {});
   await part('base_b', DARK, {});
+  await part('spring', GREY, { y: 48 });
   await part('piston', GREY, { y: 68 });
   await part('sear', GREY, {});
   await part('push_rod', GREY, { x: 20.4, y: 32 });
@@ -117,6 +118,7 @@ if (ASM) {
   await part('push_rod', GREY, { x: 20, z: 105, drop: true });
   await part('sear', GREY, { x: 48, z: 105, drop: true });
   await part('piston', GREY, { x: 80, z: 105, drop: true });
+  await part('spring', GREY, { x: 112, z: 105, drop: true });
 }
 
 function resize() {

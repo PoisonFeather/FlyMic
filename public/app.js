@@ -41,6 +41,27 @@ function defaultPlaylistShare() {
 }
 
 // ---------- audio ----------
+// Pe iOS, <audio> simplu e mut când comutatorul de silențios e pornit, iar unele browsere
+// (Telegram in-app etc.) blochează play() din afară. Rutând elementul prin Web Audio,
+// sesiunea devine "playback" și sună și cu silențiosul pornit.
+let actx = null;
+try {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (AC) {
+    actx = new AC();
+    actx.createMediaElementSource(audio).connect(actx.destination);
+  }
+} catch {}
+window.__fmAudio = { audio, get ctx() { return actx; } };
+function unlockAudio() {
+  if (actx && actx.state !== 'running') {
+    const r = actx.resume();
+    if (r && r.catch) r.catch(() => {});
+  }
+}
+document.addEventListener('pointerdown', unlockAudio, { capture: true });
+document.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
+
 function stopAudio() {
   audio.pause();
   audio.removeAttribute('src');
@@ -53,6 +74,7 @@ function startAudio() {
     audio.src = `/api/preview/${game.current}`;
   }
   // Safari/WebKit: setting currentTime before metadata loads throws — it would stop play() from running
+  unlockAudio();
   try {
     audio.currentTime = 0;
   } catch {}
@@ -64,6 +86,7 @@ function playOrReplay() {
     audio.dataset.songId = game.current;
     audio.src = `/api/preview/${game.current}`;
   }
+  unlockAudio();
   if (audio.paused) {
     const p = audio.play();
     if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -88,7 +111,9 @@ setInterval(() => {
   const pg = $('#pg');
   if (!st || !pb) return;
   const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 30;
-  if (!audio.src || (audio.paused && audio.currentTime === 0)) {
+  if (audio.error) {
+    st.textContent = `Audio eroare ${audio.error.code} — apasă pe buton`;
+  } else if (!audio.src || (audio.paused && audio.currentTime === 0)) {
     st.textContent = 'Muzica nu a pornit — apasă pe buton';
   } else {
     st.textContent = `${audio.paused ? 'Pauză' : 'Se aude'} · ${mmss(audio.currentTime)} / ${mmss(dur)}`;
