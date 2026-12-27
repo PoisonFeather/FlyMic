@@ -602,7 +602,7 @@ function renderChallenge() {
       <div class="hint">${esc(ch.hint)}</div>
     </div>
     <button class="btn btn-ghost btn-answer" id="showAnswer" aria-expanded="false" aria-controls="answerBox">Arată răspunsul</button>
-    <div class="answer-box" id="answerBox" hidden></div>
+    <div class="answer-box" id="answerBox" role="status" aria-live="polite" hidden></div>
     ${game.colour === 'yellow' ? `<button class="btn" id="pause">Pauză muzică</button>` : ''}
     <div class="row">
       <button class="btn btn-big btn-good" id="ok">${SVG.check} Corect</button>
@@ -633,10 +633,10 @@ function renderChallenge() {
       else if (game.colour === 'blue') { label = 'Artistul'; value = s.artist; }
       else if (game.colour === 'green') { label = 'Răspunsul'; value = s.group ? 'Grupă' : 'Solo artist'; }
       else { label = 'Piesa'; value = `${s.title} — ${s.artist}`; }
-      ansBox.innerHTML = `<p class="answer-label">${esc(label)}</p><p class="answer-text">${esc(value)}</p>`;
-      ansBox.hidden = false;
       showAns.textContent = 'Ascunde răspunsul';
       showAns.setAttribute('aria-expanded', 'true');
+      ansBox.innerHTML = `<p class="answer-label">${esc(label)}</p><p class="answer-text">${esc(value)}</p>`;
+      ansBox.hidden = false;
     };
   }
   $('#ok').onclick = () => {

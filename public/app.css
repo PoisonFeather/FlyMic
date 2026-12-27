@@ -297,7 +297,7 @@ details.score[open] > summary::after { transform: rotate(-135deg) translateY(-2p
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.btn-answer { margin: -2px 0 10px; min-height: 40px; font-size: 14.5px; }
+.btn-answer { margin: -2px 0 10px; min-height: 44px; font-size: 14.5px; }
 .answer-box {
   background: var(--card); border: 1px solid var(--line); border-radius: 16px;
   padding: 12px 16px 14px; margin: 0 0 12px; text-align: center; animation: rise .2s ease-out;
