@@ -60,40 +60,44 @@ node scripts/import-playlist.mjs "https://open.spotify.com/playlist/..."   # sau
 npm run pool -- --offline
 ```
 
-## Microfonul 3D — lansatorul v4 (cad/, stl/)
+## Microfonul 3D — lansatorul v5 (cad/, stl/)
 
-Aspect ca jucăria originală: **bază tip puck** (200×130×46, colțuri R42, fante LED pe contur) cu
-**două butoane rotunde Ø50 pe capac**, un **piedestal Ø48×60** la mijloc și **microfonul Ø54×175**
-(capsulă Ø56 cu 3 canale și dom) care se lasă peste piedestal.
+Două semifabricate cu o **baie deschisă** în bază, ca totul să se poată pune cu mâna și să fie
+printabil fără suporturi:
 
-Mecanismul stă în piedestal și e cuplat pe **taler** (nu pe microfon):
-- arcul (OD 31, sârmă 2.2, 6 spire, liber 46 mm → armat 20 mm, k≈1620 N/m, ~42 N la armat) stă în
-  camera Ø34 din piedestal și împinge talerul (R16.6, 6 gros, cu canal R14.6);
-- **zăvorul** (piesă plată în plan X-Z, pin Ø4 la z=80.2) intră cu dinte în canalul talerului;
-- fiecare buton apasă o **pârghie basculantă** sub capac (pivoturi la x=6.75 / 28.4) care ridică
-  o **tijă** (Ø4.2, cap Ø7.2) prin capac → ridică coada zăvorului ~0.8 mm → dintele iese din canal
-  → arcul aruncă talerul (cursă 24 mm, 74→98) care lansează microfonul;
-- zăvorul are o **lamele flexibilă** pe coadă (0.9×4×5.5) care ține dintele spre canal (armează la
-  apăsarea microfonului: talerul coboară, muchia teșită împinge zăvorul, apoi canalul se prinde);
-- microfonul are **dop** (`mic_plug`, Ø49.2×5) cu priză Ø19.2×3.6 în care intră boss-ul talerului.
+- `base` — puck 200×130×46, gol pe dinăuntru, baie deschisă SUS (pereți 5, fund 4). În baie stau:
+  scaunul arcului, 2 stâlpi pentru zăvor, 4 stâlpi cu filet M3 pentru șuruburi.
+- `lid` — capac 200×130×4 + **piedestal Ø48×34** (teacă Ø40 în care culisează platforma) +
+  2 găuri Ø50.6 pentru butoane + 2 perechi de urechi care țin pinii pârghiilor. Se pune de sus,
+  4 șuruburi M3.
+- `piston` — o singură piesă: taler Ø36×8 cu canal R16 (z 16..20), tijă Ø20×39, platformă Ø39×5.
+  Cursă **18 mm** (taler 14..22 când e armat → 32..40 când e liber).
+- `latch` (zăvor) — piesă plată în plan X–Z: dinte 2 mm în canalul talerului, pin Ø4 la (21.5, 33),
+  pad lat de 54 mm la x 30..40 (apăsat de pârghii). Se rotește ~12° ca să elibereze.
+- `lever_l` / `lever_r` — pârghii **în L**, plate, 6 mm: pad sub buton (y −17..17) + grindă pe lângă
+  tijă (y ±14..22), pin Ø4 la (x=−2, z=27), capătul din x=38 ridică pad-ul zăvorului ~2.7 mm.
+- `pin` (×2-3) — Ø3.9 (22 mm pentru zăvor, ~12 mm pentru pârghii)
+- `button` (×2) — Ø50×8.5 + tijă Ø10×16
+- `mic` — Ø54×175, **fund plin 4 mm** (stă pe platformă), teacă Ø50 peste piedestal
+- `spring` — **cumpărat**: compresie OD 32, sârmă 2.2, 4 spire, liber 28 mm → armat 10 mm (k≈2190 N/m,
+  ~40 N la armat)
 
-Lansare estimată (`stl/launch.json`): taler+microfon ~100 g, v≈2.9 m/s, **vârf ~42 cm**.
-Verificat numeric cu `cad/assembly_check.py` (toate interferențele 0 mm³; zăvor rotit 17° eliberează
-talerul fără să atingă nimic; butonul apasat 4 mm nu atinge capacul).
+### Cum se asamblează (2 minute)
+1. arcul în scaun (fundul băii); pistonul deasupra, cu talerul pe arc;
+2. zăvorul între cei 2 stâlpi + pinul Ø4 (apeși pistonul ca dintele să intre în canal);
+3. pui pârghiile pe apăsatul butonului și capacul cu pârghiile prinse pe urechi (pinii Ø4);
+   strângi cele 4 șuruburi M3;
+4. butoanele în găurile Ø50.6; microfonul peste piedestal — apasă până face „clic".
 
-### Piesele (10 STL)
-- `base_a.stl` / `base_b.stl` — baza puck în două jumătăți (plan Y=0), 4 pini de aliniere
-- `button.stl` (×2) — buton Ø50×8.5 + tijă Ø10, în gaura din capac
-- `lever_l.stl` / `lever_r.stl` — pârghiile basculante (pivoturi Ø3.2)
-- `push_rod.stl` — tija verticală (cap + stem 42)
-- `sear.stl` — zăvorul (dinte + coadă + lamă)
-- `piston.stl` — talerul cu canal (R16.6×6, boss Ø18)
-- `mic.stl` — microfonul, o singură piesă goală (fund deschis, dom închis la vârf)
-- `mic_plug.stl` — dopul cu priză pentru taler (opțional: monede de 10–15 g deasupra lui = lest)
+### Ce se întâmplă
+buton 4 mm → pârghia se basculează (braț 60/40) → capătul ridică pad-ul zăvorului 2.7 mm → zăvorul
+se rotește 12° → dintele iese din canalul talerului → arcul se destinde 18 mm → platforma izbește
+microfonul cu ≈2.1 m/s → **vârf ≈23 cm** (`stl/launch.json`).
 
-Viewer: `/model.html` (piese separate) și `/model.html?asm=1` (asamblat).
-**Animație „cum se asamblează și cum funcționează":** `/how.html` — timeline de 9.4 s (armare → buton → zăvor → lansare → zbor), cu secțiune prin bază/microfon, zoom pe mecanism și legendă de culori (arc portocaliu, taler verde, zăvor albastru, tijă galbenă). Model în CadQuery:
-`cad/flymic.py`; verificări: `cad/assembly_check.py`. Build: `bash scripts/cad.sh`.
+Verificat numeric cu `cad/assembly_check.py` (toate interferențele 0 mm³ în stare armată, la apăsare
+și la rotire).
+
+Animație: `/how.html` · viewer: `/model.html` și `/model.html?asm=1`.
 
 
 ## Structură

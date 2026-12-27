@@ -53,9 +53,9 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#F6EFE4');
 
 const camera = new THREE.PerspectiveCamera(30, 1, 1, 4000);
-camera.position.set(240, 300, 700);
+camera.position.set(200, 250, 540);
 const controls = new OrbitControls(camera, canvas);
-controls.target.set(0, 80, 0);
+controls.target.set(0, 62, 0);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.495;
 
@@ -194,8 +194,8 @@ document.getElementById('bZoom').onclick = (e) => {
     controls.target.set(10, 30, 0);
     camera.position.set(150, 130, 250);
   } else {
-    controls.target.set(0, 80, 0);
-    camera.position.set(240, 300, 700);
+    controls.target.set(0, 62, 0);
+    camera.position.set(200, 250, 540);
   }
   e.target.classList.toggle('on', zoomed);
   e.target.textContent = zoomed ? '🔍 vedere generală' : '🔍 zoom pe mecanism';
