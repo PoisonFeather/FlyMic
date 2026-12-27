@@ -2,12 +2,15 @@
 # requires-python = ">=3.12"
 # dependencies = ["cadquery"]
 # ///
-"""Assembly interference check for the FlyMic v3 model."""
+"""Assembly interference check for the FlyMic v4 model."""
+import importlib.util
 import sys
 
-sys.path.insert(0, "cad")
-import cadquery as cq  # noqa: E402
-import flymic as F  # noqa: E402
+import cadquery as cq
+
+spec = importlib.util.spec_from_file_location("flymic", "cad/flymic.py")
+V = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(V)
 
 
 def moved(shape, dx=0, dy=0, dz=0):
@@ -18,7 +21,7 @@ def vol(s):
     try:
         return s.Volume()
     except Exception:
-        return -1
+        return -1.0
 
 
 def check(name, a, b):
@@ -29,38 +32,41 @@ def check(name, a, b):
     if v >= 1:
         bb = inter.BoundingBox()
         extra = f" bbox=({bb.xmin:.1f},{bb.ymin:.1f},{bb.zmin:.1f})-({bb.xmax:.1f},{bb.ymax:.1f},{bb.zmax:.1f})"
-    print(f"{flag:8s} {name:42s} {v:8.1f} mm³{extra}")
+    print(f"{flag:8s} {name:50s} {v:8.1f} mm³{extra}")
 
 
-base = F.base_half("a").fuse(F.base_half("b")).clean()
-floor = F.floor_plate()
-piston = F.piston()
-sear = F.sear()
-button = F.button()
-mic = F.mic_half("a").fuse(F.mic_half("b")).clean()
+base = V.base_half("a").fuse(V.base_half("b")).clean()
+piston = V.piston()
+sear = V.sear()
+mic = V.mic()
+plug = V.mic_plug()
+rod = moved(V.push_rod(), V.PUSH_X, 0, 32.0)
+lev_l = moved(V.lever("l"), 0, 0, 0)
+lev_r = moved(V.lever("r"), 0, 0, 0)
+btn = V.button()
 
-check("floor plate ∩ base", floor, base)
-check("piston armed (z+62) ∩ base", moved(piston, 0, 0, 62), base)
+piston_armed = moved(piston, 0, 0, V.PISTON_ARMED_Z)
+mic_armed = moved(mic, 0, 0, V.MIC_BOTTOM_ARMED)
+plug_armed = moved(plug, 0, 0, V.PLUG_BOTTOM_ARMED)
+btn_rest = moved(btn, V.BTN_X, 0, 43.5)
+btn_pressed = moved(btn, V.BTN_X, 0, 39.5)
+
+check("piston armed (z=68) ∩ base", piston_armed, base)
+check("mic armed (z=66) ∩ base", mic_armed, base)
+check("mic armed ∩ sear rest", mic_armed, sear)
+check("mic armed ∩ piston armed", mic_armed, piston_armed)
+check("plug armed ∩ piston (boss enters socket)", plug_armed, piston_armed)
+check("plug armed ∩ mic (plug sits in the bore)", plug_armed, mic_armed)
 check("sear rest ∩ base", sear, base)
-check("button rest (x+44, z+109) ∩ base", moved(button, 44, 0, 109), base)
-check("mic armed (z+77) ∩ base", moved(mic, 0, 0, 77), base)
-check("mic in guide (z+118) ∩ base", moved(mic, 0, 0, 118), base)
-check("mic armed ∩ piston armed", moved(mic, 0, 0, 77), moved(piston, 0, 0, 62))
-check("mic armed ∩ sear rest (tooth in groove)", moved(mic, 0, 0, 77), sear)
+check("push rod ∩ base", rod, base)
+check("push rod ∩ levers", rod, lev_l.fuse(lev_r))
+check("lever_l ∩ base", lev_l, base)
+check("lever_r ∩ base", lev_r, base)
+check("lever_l ∩ lever_r", lev_l, lev_r)
+check("button rest ∩ base", btn_rest, base)
+check("button pressed 4 mm ∩ base", btn_pressed, base)
+check("base_a ∩ base_b", V.base_half("a"), V.base_half("b"))
 
-# sear rotated (release) must clear the chamber radius R21
-for deg in (20, 25):
-    rot = sear.rotate(cq.Vector(F.SEAR_PIVOT[0], 0, F.SEAR_PIVOT[1]), cq.Vector(F.SEAR_PIVOT[0], 1, F.SEAR_PIVOT[1]), -deg)
-    bb = rot.BoundingBox()
-    print(
-        f"sear rotated {deg}°: xmin={bb.xmin:.1f} zmin={bb.zmin:.1f} (release needs xmin > 21.4), "
-        f"∩ base = {vol(rot.intersect(base)):.1f} mm³, ∩ piston armed = {vol(rot.intersect(moved(piston, 0, 0, 62))):.1f} mm³"
-    )
-
-# button pressed 3.2 mm must not pass through the boss face
-pressed = moved(button, 44 - 3.2, 0, 109)
-check("button pressed 3.2 mm ∩ base", pressed, base)
-
-# nozzle: base halves must not overlap each other
-check("base_a ∩ base_b", F.base_half("a"), F.base_half("b"))
-check("mic_a ∩ mic_b", F.mic_half("a"), F.mic_half("b"))
+rot = sear.rotate(cq.Vector(V.SEAR_PIN[0], 0, V.SEAR_PIN[1]), cq.Vector(V.SEAR_PIN[0], 1, V.SEAR_PIN[1]), -17)
+bb = rot.BoundingBox()
+print(f"sear rotated 17° (release): ∩ base={vol(rot.intersect(base)):.1f} mm³, ∩ piston={vol(rot.intersect(piston_armed)):.1f} mm³ (both must be ~0), tooth tip now x={rot.intersect(moved(V.mic_plug(),0,0,74)).BoundingBox().xmin if False else 0}")

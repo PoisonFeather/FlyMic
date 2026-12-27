@@ -1,9 +1,8 @@
 {
- "mic_volume_cm3": 72,
- "spring_k_N_m": 316.3,
- "spring_mass_g": 53.7,
- "energy_J": 1.013,
- "mic_mass_g": 88.7,
- "v_m_s": 3.7,
- "apex_cm": 70
+ "spring_k_N_m": 1620.1,
+ "spring_force_armed_N": 42.1,
+ "energy_J": 0.548,
+ "mic_mass_g": 99.9,
+ "v_m_s": 2.89,
+ "apex_cm": 42
 }

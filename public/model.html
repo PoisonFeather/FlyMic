@@ -20,11 +20,11 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud">
-  <h1>FlyMic — lansator v3 (CadQuery)</h1>
-  <p><span class="sw" style="background:#c9413b"></span>Microfon: 2 jumătăți + inel · Ø62×190 mm</p>
-  <p><span class="sw" style="background:#3a3f4b"></span>Bază Ø90×150 din 2 jumătăți (chenar + canal zăvor ascuns)</p>
-  <p><span class="sw" style="background:#8a7f72"></span>Talpă (arc + tijă) · taler · zăvor · buton bombat · pin</p>
-  <p style="font-size:12px;opacity:.75">Trage pentru rotire · scroll/pinch zoom. STL-uri: <a href="/stl/base_a.stl">bază</a>, <a href="/stl/sear.stl">zăvor</a>, <a href="/stl/mic_a.stl">microfon</a></p>
+  <h1>FlyMic — lansator v4 (puck cu 2 butoane)</h1>
+  <p><span class="sw" style="background:#c9413b"></span>Microfon Ø54×175 (capsulă cu dom) · butoane Ø50 ×2</p>
+  <p><span class="sw" style="background:#3a3f4b"></span>Bază puck 200×130×46 + piedestal Ø48×60 (mecanismul înăuntru)</p>
+  <p><span class="sw" style="background:#8a7f72"></span>Pârghii · tijă · zăvor · taler · dop microfon</p>
+  <p style="font-size:12px;opacity:.75">Trage pentru rotire · scroll/pinch zoom · <a href="/model.html?asm=1">vezi asamblat</a></p>
 </div>
 <script type="module">
 import * as THREE from 'three';
@@ -93,28 +93,30 @@ async function part(name, color, { x = 0, y = 0, z = 0, drop = false } = {}) {
 }
 
 if (ASM) {
-  // vederea asamblată: microfonul armat în bază (z +77), taler armat (+62), butonul în bezel
+  // vederea asamblată: mic armat peste piedestal, taler armat, butoane pe capac
   await part('base_a', DARK, {});
   await part('base_b', DARK, {});
-  await part('floor_plate', GREY, {});
-  await part('piston', GREY, { y: 62 });
+  await part('piston', GREY, { y: 68 });
   await part('sear', GREY, {});
-  await part('button', RED, { x: 44, y: 109 });
-  await part('mic_a', RED, { y: 77 });
-  await part('mic_b', RED, { y: 77 });
-  await part('mic_head_ring', DARK, { y: 77 + 146 });
+  await part('push_rod', GREY, { x: 20.4, y: 32 });
+  await part('lever_l', GREY, {});
+  await part('lever_r', GREY, {});
+  await part('button', RED, { x: -62, y: 43.5 });
+  await part('button', RED, { x: 62, y: 43.5 });
+  await part('mic', RED, { y: 66 });
+  await part('mic_plug', GREY, { y: 74 });
 } else {
   // piesele separate
-  await part('mic_a', RED, { x: -125 });
-  await part('mic_b', RED, { x: -125 });
-  await part('mic_head_ring', DARK, { x: -125, y: 146 });
-  await part('base_a', DARK, { x: 15 });
-  await part('base_b', DARK, { x: 15 });
-  await part('floor_plate', GREY, { x: 135, drop: true });
-  await part('piston', GREY, { x: -65, z: 110, drop: true });
-  await part('sear', GREY, { x: -15, z: 110, drop: true });
-  await part('button', RED, { x: 35, z: 110, drop: true });
-  await part('pivot_pin', GREY, { x: 85, z: 110, drop: true });
+  await part('mic', RED, { x: -160, drop: true });
+  await part('base_a', DARK, { x: 40 });
+  await part('base_b', DARK, { x: 40 });
+  await part('mic_plug', GREY, { x: -125, z: 105, drop: true });
+  await part('button', RED, { x: -90, z: 105, drop: true });
+  await part('lever_l', GREY, { x: -50, z: 105, drop: true });
+  await part('lever_r', GREY, { x: -14, z: 105, drop: true });
+  await part('push_rod', GREY, { x: 20, z: 105, drop: true });
+  await part('sear', GREY, { x: 48, z: 105, drop: true });
+  await part('piston', GREY, { x: 80, z: 105, drop: true });
 }
 
 function resize() {
