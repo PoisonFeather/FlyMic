@@ -188,10 +188,10 @@ def lid() -> cq.Shape:
 
 
 # ---------------------------------------------------------------- piston
-THREAD_Z0, THREAD_LEN, THREAD_R, THREAD_D = 37.0, 10.0, 7.0, 1.9   # tija filetata (z 37..47)
+THREAD_Z0, THREAD_LEN, THREAD_R, THREAD_D, THREAD_PITCH = 37.0, 10.0, 5.5, 2.6, 3.5   # tija filetata (z 37..47): miez Ø11, creasta Ø15.2, pas 3
 
 
-def _spiral(d: float, r: float, z0: float, z1: float, pitch: float = 2.0) -> cq.Shape:
+def _spiral(d: float, r: float, z0: float, z1: float, pitch: float = THREAD_PITCH) -> cq.Shape:
     """Filet rotund: cerc d/2 măturat pe o elice de rază r."""
     hel = cq.Wire.makeHelix(pitch=pitch, height=z1 - z0, radius=r)
     prof = cq.Workplane("XY").center(r, 0).circle(d / 2.0).wire().val()
@@ -209,9 +209,9 @@ def piston() -> cq.Shape:
     body = body.fuse(cyl(STEM_R, STEM_LEN + 1, base=(0, 0, PLATE_T - 1)))
     body = cq.Workplane(obj=body).faces(">Z").edges().chamfer(0.8).val()
     # tija filetata Ø14 (filet rotund, pas 2) pe ultimii 10 mm — platforma se înșurubează aici
-    body = body.cut(cyl(THREAD_R, THREAD_LEN + 2, base=(0, 0, THREAD_Z0 - 1)))
-    body = body.fuse(cyl(THREAD_R - 1.0, THREAD_LEN, base=(0, 0, THREAD_Z0)))
-    body = body.fuse(_spiral(THREAD_D - 0.2, THREAD_R - 0.5, THREAD_Z0, THREAD_Z0 + THREAD_LEN))
+    body = body.cut(cyl(STEM_R + 1.0, THREAD_LEN + 2, base=(0, 0, THREAD_Z0 - 1)))   # scoate tot varful tije
+    body = body.fuse(cyl(THREAD_R - 0.3, THREAD_LEN, base=(0, 0, THREAD_Z0)))
+    body = body.fuse(_spiral(THREAD_D - 0.2, THREAD_R + 0.7, THREAD_Z0, THREAD_Z0 + THREAD_LEN))
     # canal pe dedesubt pentru banda elastică (9 mm lat, 2.5 mm adânc, pe Y, peste tot diametrul)
     body = body.cut(box(-4.5, 4.5, -PLATE_R - 1, PLATE_R + 1, -1.0, 2.5))
     return body.clean()
@@ -222,7 +222,7 @@ def platform() -> cq.Shape:
     body = cyl(PLAT_R, PLAT_T)
     body = body.fuse(cyl(12.0, THREAD_LEN, base=(0, 0, -THREAD_LEN)))
     body = body.cut(cyl(THREAD_R + 0.3, THREAD_LEN + 2, base=(0, 0, -THREAD_LEN - 1)))
-    body = body.cut(_spiral(THREAD_D + 0.4, THREAD_R - 0.5, -THREAD_LEN, 0.0))
+    body = body.cut(_spiral(THREAD_D + 0.4, THREAD_R + 0.7, -THREAD_LEN, 0.0))
     body = cq.Workplane(obj=body).faces(">Z").edges().chamfer(0.8).val()
     return body.clean()
 
