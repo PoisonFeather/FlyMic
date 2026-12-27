@@ -147,16 +147,6 @@ def base() -> cq.Shape:
     # scaun arc
     body = body.cut(cyl(SPRING["od"] / 2 + 0.4, 2.0, base=(0, 0, FLOOR - 2.0)))
     # stâlpi zăvor (pin Ø4 la (21.5, 33))
-    px, pz = SEAR_PIN
-    for y0, y1 in ((SEAR_T / 2, SEAR_T / 2 + 5), (-SEAR_T / 2 - 5, -SEAR_T / 2)):
-        body = body.fuse(box(px - 3, px + 3, y0, y1, FLOOR, pz + 4))
-    body = body.cut(cyl(SEAR_PIN_R + 0.1, 24, base=(px, -12, pz), direction=(0, 1, 0)))
-    # stâlpi pârghii (pe podea): L la x=-2 (y 20.4..22.8 și 31.6..34), R la x=45.8 (aceleași y, în oglindă)
-    for (px, sgn) in ((LEV_PIVOT_L[0], 1), (LEV_PIVOT_R[0], -1)):
-        for (a, b) in ((sgn * BEAM_Y - 6.6, sgn * BEAM_Y - 4.2), (sgn * BEAM_Y + 4.2, sgn * BEAM_Y + 6.6)):
-            y0, y1 = min(a, b), max(a, b)
-            body = body.fuse(box(px - 2.5, px + 2.5, y0, y1, FLOOR, LEV_PIVOT_L[1] + 3))
-        body = body.cut(cyl(SEAR_PIN_R + 0.1, 22, base=(px, sgn * BEAM_Y - 10, LEV_PIVOT_L[1]), direction=(0, 1, 0)))
     # 4 stâlpi de șurub
     for sx in (-80.0, 80.0):
         for sy in (-40.0, 40.0):
@@ -174,6 +164,16 @@ def lid() -> cq.Shape:
     # găurile butoanelor
     for sx in (-1, 1):
         body = body.cut(cyl(BTN_CAP_R + 0.3, LID_T + 2, base=(sx * BTN_X, 0, LID_Z0 - 1)))
+    # stâlpi zăvor + pârghii, COBORÂȚI DIN CAPAC (scurți: ~20 mm, nu 35)
+    px, pz = SEAR_PIN
+    for y0, y1 in ((SEAR_T / 2, SEAR_T / 2 + 5), (-SEAR_T / 2 - 5, -SEAR_T / 2)):
+        body = body.fuse(box(px - 3, px + 3, y0, y1, pz - 3, LID_Z0))
+    body = body.cut(cyl(SEAR_PIN_R + 0.1, 24, base=(px, -12, pz), direction=(0, 1, 0)))
+    for (qx, sgn) in ((LEV_PIVOT_L[0], 1), (LEV_PIVOT_R[0], -1)):
+        for (a, b) in ((sgn * BEAM_Y - 6.6, sgn * BEAM_Y - 4.2), (sgn * BEAM_Y + 4.2, sgn * BEAM_Y + 6.6)):
+            y0, y1 = min(a, b), max(a, b)
+            body = body.fuse(box(qx - 2.5, qx + 2.5, y0, y1, LEV_PIVOT_L[1] - 3, LID_Z0))
+        body = body.cut(cyl(SEAR_PIN_R + 0.1, 22, base=(qx, sgn * BEAM_Y - 10, LEV_PIVOT_L[1]), direction=(0, 1, 0)))
     # cârlige pentru banda elastică (varianta fără arc): 2 tije "T" pe dedesubtul capacului, la y = ±42
     for sy in (-1, 1):
         body = body.fuse(cyl(4.0, 10.0, base=(0, sy * 42.0, LID_Z0 - 10.0)))             # tjă Ø8
