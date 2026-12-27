@@ -89,6 +89,7 @@ chk("lever_r ∩ lever_l", lev_r, lev_l)
 
 # microfonul armat: tija intră în țeava piedestalului și stă pe platformă (z=66)
 mic = mv(V.mic(), 78.0)
+print(f"captiv: taler Ø{2*V.PLATE_R:.0f} > gaura capac Ø{2*V.STEM_HOLE_R:.0f}; la z=52 talerul dă în capac {v(mv(V.piston(), 52.0).intersect(lid)):.0f} mm³ → nu poate ieși")
 chk("piston eliberat (z=48) ∩ lid", mv(V.piston(), V.PISTON_ARMED_Z + V.TRAVEL), lid)
 chk("cârlige elastic (capac) ∩ base", lid, base)
 chk("mic armat ∩ base", mic, base)
