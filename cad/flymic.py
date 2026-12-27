@@ -29,7 +29,7 @@ from pathlib import Path
 import cadquery as cq
 
 # ---- bază ----
-PUCK_W, PUCK_D, PUCK_H, PUCK_R = 200.0, 130.0, 46.0, 42.0
+PUCK_W, PUCK_D, PUCK_H, PUCK_R = 200.0, 130.0, 56.0, 42.0
 WALL = 5.0
 FLOOR = 4.0
 LID_T = 6.0
@@ -48,7 +48,7 @@ BTN_X = 62.0
 BTN_CAP_R = 25.0
 BTN_CAP_H = 8.5
 BTN_STEM_R = 5.0
-BTN_STEM_LEN = 10.0
+BTN_STEM_LEN = 22.0
 BTN_TOP_REST = LID_Z1 + 4.5         # capătul de sus al butonului în repaus (54.5)
 
 # ---- piston ----
@@ -60,7 +60,7 @@ STEM_LEN = 39.0
 PLAT_R, PLAT_T = 19.5, 5.0
 PISTON_TOTAL = PLATE_T + STEM_LEN + PLAT_T     # 52
 PISTON_ARMED_Z = 26.0               # taler 14..22, tijă 22..61, platformă 61..66
-TRAVEL = 10.0
+TRAVEL = 22.0
 
 # ---- zăvor ----
 SEAR_T = 6.0
@@ -78,7 +78,7 @@ LEV_OUT = 68.0
 LEV_TIP_X = 38.0
 
 # ---- arcul ----
-SPRING = {"od": 30.0, "wire": 2.5, "coils": 3.5, "free": 32.0, "armed": 22.0}   # arc OTEL (cumparat): d 2.5, OD 30, 3.5 spire, liber 32 -> armat 22
+SPRING = {"od": 30.0, "wire": 2.5, "coils": 5.0, "free": 44.0, "armed": 22.0}   # arc OTEL (cumparat): d 2.5, OD 30, 3.5 spire, liber 32 -> armat 22
 SPRING_G = 79.3e9       # otel arc 79.3 GPa (PETG ~1 GPa)
 SPRING_G = 79.3e9
 PLA = 1.24

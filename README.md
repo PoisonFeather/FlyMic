@@ -65,7 +65,7 @@ npm run pool -- --offline
 Două semifabricate cu o **baie deschisă** în bază, ca totul să se poată pune cu mâna și să fie
 printabil fără suporturi:
 
-- `base` — puck 200×130×46, gol pe dinăuntru, baie deschisă SUS (pereți 5, fund 4). În baie stau:
+- `base` — puck 200×130×56, gol pe dinăuntru, baie deschisă SUS (pereți 5, fund 4). În baie stau:
   scaunul arcului, 2 stâlpi pentru zăvor, 4 stâlpi cu filet M3 pentru șuruburi.
 - `lid` — capac 200×130×4 + **piedestal Ø48×34** (teacă Ø40 în care culisează platforma) +
   2 găuri Ø50.6 pentru butoane + 2 perechi de urechi care țin pinii pârghiilor. Se pune de sus,

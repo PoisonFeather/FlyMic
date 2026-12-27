@@ -133,7 +133,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (k) => k * k * (3 - 2 * k);
 const span = (t, a, b) => smooth(clamp((t - a) / (b - a), 0, 1));
 
-const PISTON_UP = 36, PISTON_DOWN = 26, PLAT_H = 52; // microfon_z = piston_z + 52
+const PISTON_UP = 48, PISTON_DOWN = 26, PLAT_H = 52; // microfon_z = piston_z + 52
 const LATCH_DEG = (12.0 * Math.PI) / 180;
 const LEV_DEG = 4 / 53.9;                             // 4 mm la braț de 53.9 mm (pivot -8.1)
 
