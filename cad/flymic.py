@@ -39,7 +39,7 @@ LID_Z1 = PUCK_H + LID_T             # 50
 # ---- piedestal ----
 PED_R = 24.0
 PED_Z0 = LID_Z1                     # 50
-PED_Z1 = 98.0
+PED_Z1 = 96.0
 PED_BORE_R = 20.0
 STEM_HOLE_R = 10.5                  # tijă Ø20 → gaură Ø21
 
@@ -59,33 +59,33 @@ STEM_R = 10.0
 STEM_LEN = 39.0
 PLAT_R, PLAT_T = 19.5, 5.0
 PISTON_TOTAL = PLATE_T + STEM_LEN + PLAT_T     # 52
-PISTON_ARMED_Z = 28.0               # taler 14..22, tijă 22..61, platformă 61..66
-TRAVEL = 18.0
+PISTON_ARMED_Z = 26.0               # taler 14..22, tijă 22..61, platformă 61..66
+TRAVEL = 10.0
 
 # ---- zăvor ----
 SEAR_T = 6.0
-SEAR_PIN = (21.5, 40.0)
+SEAR_PIN = (21.5, 38.0)
 SEAR_PIN_R = 2.0
-TOOTH = (16.8, 19.2, 30.0, 34.0)    # x0,x1,z0,z1
-PAD = (30.0, 40.0, 42.0, 46.0, 30.0)  # x0,x1,z0,z1, half-y
+TOOTH = (16.8, 19.2, 28.0, 32.0)    # x0,x1,z0,z1
+PAD = (30.0, 40.0, 40.0, 44.0, 30.0)  # x0,x1,z0,z1, half-y
 
 # ---- pârghii ----
-LEV_Z0, LEV_Z1 = 34.0, 42.0   # 8 mm grosime (rigid)
-LEV_PIVOT_L = (-8.1, 38.0)   # intre butonul din stanga (-62) si pad-ul zavorului (35)
-LEV_PIVOT_R = (47.0, 38.0)   # intre butonul din dreapta (62) si pad (35)
+LEV_Z0, LEV_Z1 = 32.0, 40.0   # 8 mm grosime (rigid)
+LEV_PIVOT_L = (-8.1, 36.0)   # intre butonul din stanga (-62) si pad-ul zavorului (35)
+LEV_PIVOT_R = (47.0, 36.0)   # intre butonul din dreapta (62) si pad (35)
 BEAM_Y = 27.0                       # axa grinzilor pârghiilor (y = ±27), în afara talerului R18
 LEV_OUT = 68.0
 LEV_TIP_X = 38.0
 
 # ---- arcul ----
-SPRING = {"od": 30.0, "wire": 5.0, "coils": 2.5, "free": 42.0, "armed": 24.0}   # arc PRINTAT (PETG): d 4.5, OD 30, 3 spire, liber 42 -> armat 24
+SPRING = {"od": 30.0, "wire": 6.0, "coils": 1.5, "free": 32.0, "armed": 22.0}   # arc PRINTAT (PETG): d 4.5, OD 30, 3 spire, liber 42 -> armat 24
 SPRING_G = 1.0e9        # PETG ~0.8-1.0 GPa (otel: 79000) — de aici vine diferenta de forta
 SPRING_G = 1.0e9
 PLA = 1.24
 
 # ---- microfon ----
 MIC_R, MIC_CAP_R, MIC_LEN = 26.6, 33.5, 175.0
-MIC_BORE_R = 24.0
+MIC_BORE_R = 25.0
 MIC_STEM_R = 19.0        # tijă sub corp (intră în țeava piedestalului Ø40)
 MIC_STEM_BORE_R = 15.0
 MIC_STEM_LEN = 18.0      # cât intră în țeavă când e armat
@@ -264,7 +264,7 @@ def mic() -> cq.Shape:
     add_arc_chain(pts, arcs, dome, [zc, zc + dome_h * 0.25, zc + dome_h * 0.5, zc + dome_h * 0.75, zc + dome_h * 0.9, Z0 + MIC_LEN])
     outer = revolve_xz(pts, arcs)
     # interior: se golește din corp (nu și tija), apoi dom interior în cap
-    IN_HEAD = H - 3.0
+    IN_HEAD = H - 2.5
     ip = [(0, Z0 + 4.0), (MIC_BORE_R, Z0 + 4.0), (MIC_BORE_R, Z0 + 108.0),
           (IN_HEAD - 1.0, Z0 + 116.0), (IN_HEAD, Z0 + 120.0), (IN_HEAD, zc)]
 

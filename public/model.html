@@ -23,7 +23,7 @@
   <h1>FlyMic — lansator v5 (baie deschisă + capac)</h1>
   <p><span class="sw" style="background:#c9413b"></span>Microfon: tijă Ø38×18 + mâner Ø53 + cap Ø67 cu grilaj · butoane Ø50 ×2</p>
   <p><span class="sw" style="background:#3a3f4b"></span>Bază puck 200×130×46 (baie deschisă) + capac cu piedestal Ø48×46</p>
-  <p><span class="sw" style="background:#8a7f72"></span>Piston (taler+tijă+platformă) · zăvor · 2 pârghii · arc printat PETG: d5 × OD30 × 2,5 spire, liber 42 → armat 24 (~36 N)</p>
+  <p><span class="sw" style="background:#8a7f72"></span>Piston (taler+tijă+platformă) · zăvor · 2 pârghii · arc printat PETG: d6 × OD30 × 1,5 spire, liber 32 → armat 22 (~78 N, cursă 10 mm)</p>
   <p style="font-size:12px;opacity:.75">Trage pentru rotire · <a href="/model.html?asm=1">asamblat</a> · <a href="/how.html"><b>▶ cum funcționează</b></a></p>
 </div>
 <script type="module">
@@ -97,13 +97,13 @@ if (ASM) {
   await part('base', DARK, {});
   await part('lid', DARK, {});
   await part('spring', GREY, { y: 4 });
-  await part('piston', GREY, { y: 28 });
+  await part('piston', GREY, { y: 26 });
   await part('latch', GREY, {});
   await part('lever_l', GREY, {});
   await part('lever_r', GREY, {});
   await part('button', RED, { x: -62, y: 52 });
   await part('button', RED, { x: 62, y: 52 });
-  await part('mic', RED, { y: 80 });
+  await part('mic', RED, { y: 78 });
 
 } else {
   await part('mic', RED, { x: -160, drop: true });

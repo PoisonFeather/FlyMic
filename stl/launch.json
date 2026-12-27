@@ -1,9 +1,9 @@
 {
- "spring_k_N_m": 2000.0,
- "spring_force_armed_N": 36.0,
- "energy_J": 0.324,
- "mic_mass_g": 103.9,
+ "spring_k_N_m": 7812.5,
+ "spring_force_armed_N": 78.1,
+ "energy_J": 0.391,
+ "mic_mass_g": 77.8,
  "piston_mass_g": 32.0,
- "v_m_s": 1.96,
- "apex_cm": 20
+ "v_m_s": 2.37,
+ "apex_cm": 29
 }
