@@ -174,6 +174,9 @@ def lid() -> cq.Shape:
             y0, y1 = min(a, b), max(a, b)
             body = body.fuse(box(qx - 2.5, qx + 2.5, y0, y1, LEV_PIVOT_L[1] - 3, LID_Z0))
         body = body.cut(cyl(SEAR_PIN_R + 0.1, 22, base=(qx, sgn * BEAM_Y - 10, LEV_PIVOT_L[1]), direction=(0, 1, 0)))
+    # găuri pentru 2 șuruburi M3 de OPRIRE a pistonului (intrare radială în țeavă, la z=57.6)
+    for sx in (-1, 1):
+        body = body.cut(cyl(1.7, 11.0, base=(sx * 25.0, 0, 57.6), direction=(-sx, 0, 0)))
     # cârlige pentru banda elastică (varianta fără arc): 2 tije "T" pe dedesubtul capacului, la y = ±42
     for sy in (-1, 1):
         body = body.fuse(cyl(4.0, 10.0, base=(0, sy * 42.0, LID_Z0 - 10.0)))             # tjă Ø8
