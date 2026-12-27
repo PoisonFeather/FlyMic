@@ -104,7 +104,7 @@ if (ASM) {
   await part('button', RED, { x: -62, y: 52 });
   await part('button', RED, { x: 62, y: 52 });
   await part('mic', RED, { y: 66 });
-  for (const m of scene.children) if (m.isMesh && (m.material.color.getHex() === DARK)) { m.material.transparent = true; m.material.opacity = 0.18; m.material.depthWrite = false; }
+
 } else {
   await part('mic', RED, { x: -160, drop: true });
   await part('base', DARK, { x: 40 });
