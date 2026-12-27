@@ -78,7 +78,7 @@ printabil fără suporturi:
   tijă (y ±14..22), pin Ø4 la (x=−2, z=27), capătul din x=38 ridică pad-ul zăvorului ~2.7 mm.
 - `pin` (×2-3) — Ø3.9 (22 mm pentru zăvor, ~12 mm pentru pârghii)
 - `button` (×2) — Ø50×8.5 + tijă Ø10×16
-- `mic` — Ø54×175, **fund plin 4 mm** (stă pe platformă), teacă Ø50 peste piedestal
+- `mic` — mâner conic Ø53 + cap sferic Ø67 cu grilaj (22 fante), **tijă Ø38×18 mm pe dedesubt** care intră în țeava Ø40 a piedestalului și stă pe platformă; lungime totală 193 mm, ~104 g
 - `spring` — **cumpărat**: compresie OD 32, sârmă 2.2, 4 spire, liber 28 mm → armat 10 mm (k≈2190 N/m,
   ~40 N la armat)
 

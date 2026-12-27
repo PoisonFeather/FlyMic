@@ -84,7 +84,10 @@ PLA = 1.24
 
 # ---- microfon ----
 MIC_R, MIC_CAP_R, MIC_LEN = 26.6, 33.5, 175.0
-MIC_BORE_R = 25.0
+MIC_BORE_R = 24.0
+MIC_STEM_R = 19.0        # tijă sub corp (intră în țeava piedestalului Ø40)
+MIC_STEM_BORE_R = 15.0
+MIC_STEM_LEN = 18.0      # cât intră în țeavă când e armat
 MIC_CAP_Z0, MIC_CAP_DOME_H = 100.0, 15.0
 MIC_BOTTOM_T = 4.0
 
@@ -240,13 +243,16 @@ def button() -> cq.Shape:
 
 # ---------------------------------------------------------------- mic
 def mic() -> cq.Shape:
-    """Microfon: mâner conic + cap sferic Ø67 cu grilaj (22 fante verticale)."""
-    R, H = MIC_R, MIC_CAP_R
+    """Microfon: tija de jos (Ø38, intră în țeava piedestalului) + mâner conic Ø53 + cap sferic Ø67 cu grilaj.
+    Originea STL = capătul tijei (z=0), deci când e armat în bază stă la z=66."""
+    R = MIC_R
+    H = MIC_CAP_R
+    Z0 = MIC_STEM_LEN
     dome_h = H
-    zc = MIC_LEN - dome_h
+    zc = Z0 + MIC_LEN - dome_h
     pts = [
-        (0, 0), (R - 1.4, 0), (R, 1.8), (R - 0.6, 40.0), (R - 1.0, 70.0), (R - 1.0, 96.0),
-        (R - 0.2, 100.0), (R + 1.6, 104.0), (H - 5.0, 110.0), (H - 1.0, 114.0), (H, 118.0), (H, zc),
+        (0, Z0), (R - 1.4, Z0), (R, Z0 + 1.8), (R - 0.6, Z0 + 40.0), (R - 1.0, Z0 + 70.0), (R - 1.0, Z0 + 96.0),
+        (R - 0.2, Z0 + 100.0), (R + 1.6, Z0 + 104.0), (H - 5.0, Z0 + 110.0), (H - 1.0, Z0 + 114.0), (H, Z0 + 118.0), (H, zc),
     ]
 
     def dome(z):
@@ -254,12 +260,12 @@ def mic() -> cq.Shape:
         return 0.0 if t >= 1.0 else H * math.sqrt(max(0.0, 1.0 - t * t))
 
     arcs = {}
-    add_arc_chain(pts, arcs, dome, [zc, zc + dome_h * 0.25, zc + dome_h * 0.5, zc + dome_h * 0.75, zc + dome_h * 0.9, MIC_LEN])
+    add_arc_chain(pts, arcs, dome, [zc, zc + dome_h * 0.25, zc + dome_h * 0.5, zc + dome_h * 0.75, zc + dome_h * 0.9, Z0 + MIC_LEN])
     outer = revolve_xz(pts, arcs)
-    # interior: fund plin 4 mm, teava Ø50 pana la gat, apoi se largeste in cap, dom interior
+    # interior: se golește din corp (nu și tija), apoi dom interior în cap
     IN_HEAD = H - 3.0
-    ip = [(0, MIC_BOTTOM_T), (MIC_BORE_R, MIC_BOTTOM_T), (MIC_BORE_R, 108.0),
-          (IN_HEAD - 1.0, 116.0), (IN_HEAD, 120.0), (IN_HEAD, zc)]
+    ip = [(0, Z0 + 4.0), (MIC_BORE_R, Z0 + 4.0), (MIC_BORE_R, Z0 + 108.0),
+          (IN_HEAD - 1.0, Z0 + 116.0), (IN_HEAD, Z0 + 120.0), (IN_HEAD, zc)]
 
     def idome(z):
         t = (z - zc) / IN_HEAD
@@ -270,13 +276,17 @@ def mic() -> cq.Shape:
     ip.append((0.0, zc + IN_HEAD + 0.4))
     inner = revolve_xz(ip, iarc)
     solid = outer.cut(inner)
-    # grilaj: 22 fante verticale (z 120..156) + 2 canale orizontale
+    # tija: margine teșită + scobitură pe dedesubt (rămâne perete 4 mm)
+    solid = solid.fuse(cyl(MIC_STEM_R, Z0 + 0.5, base=(0, 0, 0)))
+    solid = solid.cut(cyl(MIC_STEM_BORE_R, Z0 - 1.5, base=(0, 0, -1.0)))
+    solid = cq.Workplane(obj=solid).faces("<Z").edges().chamfer(0.8).val()
+    # grilaj: 22 fante verticale + 2 canale orizontale
     for k in range(22):
         ang = (360.0 / 22) * k
-        slot = box(MIC_BORE_R - 0.5, H + 2.0, -1.7, 1.7, 120.0, 156.0)
+        slot = box(MIC_BORE_R - 0.5, H + 2.0, -1.7, 1.7, Z0 + 120.0, Z0 + 156.0)
         slot = slot.rotate(cq.Vector(0, 0, 0), cq.Vector(0, 0, 1), ang)
         solid = solid.cut(slot)
-    for zg in (117.0, 159.0):
+    for zg in (Z0 + 117.0, Z0 + 159.0):
         ring = cyl(H + 1, 2.0, base=(0, 0, zg - 1.0)).cut(cyl(H - 1.8, 2.0, base=(0, 0, zg - 1.0)))
         solid = solid.cut(ring)
     return solid.clean()
