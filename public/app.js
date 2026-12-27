@@ -33,7 +33,7 @@ function load() {
 }
 function defaultPlaylistShare() {
   const pl = songs.filter((s) => s.source === 'playlist').length;
-  return pl >= 100 ? 0.5 : 0;
+  return pl >= 100 ? 0.8 : 0;
 }
 
 // ---------- audio ----------

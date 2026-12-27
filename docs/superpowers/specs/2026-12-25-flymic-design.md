@@ -99,7 +99,7 @@ numește `FlyMic` (Hitster e marcă Jumbo; nu folosim numele în cod/UI).
     `year-overrides.json`; corecții manuale în `data/overrides.json` (`id → {year?, group?}`).
     `scripts/enrich.mjs` (MusicBrainz, 1 req/s, cache) rămâne pentru piesele din playlistul
     personal care nu au an/group.
-  - surse ponderate: în Setup, slider „cât din joc să fie playlistul tău" (0–100%; default 50%
+  - surse ponderate: în Setup, slider „cât din joc să fie playlistul tău" (0–100%; default 80%
     dacă playlistul are ≥ 100 piese, altfel proporțional cu mărimea lui). Pool-ul Hitster +
     playlistul formează două urne separate din care se trage conform ponderii.
 - Catalogul e imutabil la runtime; se poate rula re-importul oricând (suprapune pool-ul).
