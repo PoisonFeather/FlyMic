@@ -37,6 +37,7 @@ let tempCount = 2;
 let flash = '';
 let restartArm = 0;
 let launchTimer = null;
+let spinTimer = null;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const songOf = (id) => byId.get(id);
@@ -161,8 +162,12 @@ setInterval(() => {
     st.textContent = `${audio.paused ? 'Pauză' : 'Se aude'} · ${mmss(audio.currentTime)} / ${mmss(dur)}`;
   }
   const playing = !audio.paused;
-  pb.innerHTML = playing ? `${SVG.replay} Reia de la început` : `${SVG.play} Ascultă piesa`;
-  pb.className = playing ? 'btn btn-big' : 'btn btn-big btn-primary';
+  const btnState = playing ? 'playing' : 'paused';
+  if (pb.dataset.state !== btnState) {
+    pb.dataset.state = btnState;
+    pb.innerHTML = playing ? `${SVG.replay} Reia de la început` : `${SVG.play} Ascultă piesa`;
+    pb.className = playing ? 'btn btn-big' : 'btn btn-big btn-primary';
+  }
   if (pg) pg.style.width = `${Math.min(100, (audio.currentTime / dur) * 100)}%`;
 }, 400);
 
@@ -188,6 +193,8 @@ function startGame() {
 }
 function spinstop() {
   clearTimeout(launchTimer);
+  clearInterval(spinTimer);
+  spinTimer = null;
   spinning = false;
 }
 function nextSong() {
@@ -224,13 +231,14 @@ function doLaunch() {
   const wheel = $('#wheel');
   const lbl = wheel ? wheel.querySelector('.lbl') : null;
   let i = 0;
-  const t = setInterval(() => {
+  spinTimer = setInterval(() => {
     i = (i + 1) % R.COLOURS.length;
     if (wheel) wheel.className = `wheel bg-${R.COLOURS[i]}`;
     if (lbl) lbl.textContent = LABELS[R.COLOURS[i]];
   }, 140);
   launchTimer = setTimeout(() => {
-    clearInterval(t);
+    clearInterval(spinTimer);
+    spinTimer = null;
     spinning = false;
     if (!game || game.phase !== 'listening') return; // între timp s-a sărit piesa
     game = R.launch(game);
@@ -245,8 +253,8 @@ function scoreHTML(open = false) {
   const n = game.names.length;
   const idx = [...Array(n).keys()];
   const chips = idx
-    .map((i) => `<span class="sc"><b>${esc(game.names[i])}</b><span>${game.timelines[i].length}/${R.WIN_CARDS}</span></span>`)
-    .join('');
+    .map((i) => `<span class="sc"><b>${esc(game.names[i])}</b> <span>${game.timelines[i].length}/${R.WIN_CARDS}</span></span>`)
+    .join(' ');
   const rows = idx.map((i) => {
     const cards = game.timelines[i]
       .map((id) => {
@@ -260,7 +268,7 @@ function scoreHTML(open = false) {
     </div>`;
   });
   return `<details class="score"${open ? ' open' : ''}>
-    <summary><span class="score-chips">${chips}</span></summary>
+    <summary><span class="sr-only">Scor: </span><span class="score-chips">${chips}</span></summary>
     <div class="tl-box">${rows.join('')}</div>
   </details>`;
 }
