@@ -91,7 +91,8 @@ talerul fără să atingă nimic; butonul apasat 4 mm nu atinge capacul).
 - `mic.stl` — microfonul, o singură piesă goală (fund deschis, dom închis la vârf)
 - `mic_plug.stl` — dopul cu priză pentru taler (opțional: monede de 10–15 g deasupra lui = lest)
 
-Viewer: `/model.html` (piese separate) și `/model.html?asm=1` (asamblat). Model în CadQuery:
+Viewer: `/model.html` (piese separate) și `/model.html?asm=1` (asamblat).
+**Animație „cum se asamblează și cum funcționează":** `/how.html` — timeline de 9.4 s (armare → buton → zăvor → lansare → zbor), cu secțiune prin bază/microfon, zoom pe mecanism și legendă de culori (arc portocaliu, taler verde, zăvor albastru, tijă galbenă). Model în CadQuery:
 `cad/flymic.py`; verificări: `cad/assembly_check.py`. Build: `bash scripts/cad.sh`.
 
 
