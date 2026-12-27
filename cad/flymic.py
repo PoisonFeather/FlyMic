@@ -210,8 +210,8 @@ def piston() -> cq.Shape:
     body = cq.Workplane(obj=body).faces(">Z").edges().chamfer(0.8).val()
     # tija filetata Ø14 (filet rotund, pas 2) pe ultimii 10 mm — platforma se înșurubează aici
     body = body.cut(cyl(STEM_R + 1.0, THREAD_LEN + 2, base=(0, 0, THREAD_Z0 - 1)))   # scoate tot varful tije
-    body = body.fuse(cyl(THREAD_R - 0.3, THREAD_LEN, base=(0, 0, THREAD_Z0)))
-    body = body.fuse(_spiral(THREAD_D - 0.2, THREAD_R + 0.7, THREAD_Z0, THREAD_Z0 + THREAD_LEN))
+    body = body.fuse(cyl(THREAD_R - 0.3, THREAD_LEN + THREAD_PITCH, base=(0, 0, THREAD_Z0 - THREAD_PITCH)))
+    body = body.fuse(_spiral(THREAD_D - 0.2, THREAD_R + 0.7, THREAD_Z0 - THREAD_PITCH, THREAD_Z0 + THREAD_LEN))
     # canal pe dedesubt pentru banda elastică (9 mm lat, 2.5 mm adânc, pe Y, peste tot diametrul)
     body = body.cut(box(-4.5, 4.5, -PLATE_R - 1, PLATE_R + 1, -1.0, 2.5))
     return body.clean()
