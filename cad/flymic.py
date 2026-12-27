@@ -86,7 +86,7 @@ PLA = 1.24
 # ---- microfon ----
 MIC_R, MIC_CAP_R, MIC_LEN = 26.6, 33.5, 175.0
 MIC_BORE_R = 25.0
-MIC_STEM_R = 19.0        # tijă sub corp (intră în țeava piedestalului Ø40)
+MIC_STEM_R = 17.0        # tijă sub corp (intră în țeava piedestalului Ø40)
 MIC_STEM_BORE_R = 15.0
 MIC_STEM_LEN = 18.0      # cât intră în țeavă când e armat
 MIC_CAP_Z0, MIC_CAP_DOME_H = 100.0, 15.0
@@ -160,7 +160,8 @@ def lid() -> cq.Shape:
     body = rrect(PUCK_W, PUCK_D, PUCK_R, LID_Z0, LID_Z1)
     # piedestal + teacă
     body = body.fuse(cyl(PED_R, PED_Z1 - PED_Z0, base=(0, 0, PED_Z0)))
-    body = body.cut(cyl(PED_BORE_R, PED_Z1 - LID_Z0 + 2, base=(0, 0, LID_Z0 - 1)))  # teava e deschisa prin capac
+    body = body.cut(cyl(PED_BORE_R, PED_Z1 - LID_Z1 + 2, base=(0, 0, LID_Z1 - 1)))   # teava Ø40 doar deasupra capacului
+    body = body.cut(cyl(STEM_HOLE_R, LID_T + 2, base=(0, 0, LID_Z0 - 1)))             # capac: doar gaura tijei Ø21 → talerul Ø36 se opreste aici
     # găurile butoanelor
     for sx in (-1, 1):
         body = body.cut(cyl(BTN_CAP_R + 0.3, LID_T + 2, base=(sx * BTN_X, 0, LID_Z0 - 1)))
@@ -174,9 +175,6 @@ def lid() -> cq.Shape:
             y0, y1 = min(a, b), max(a, b)
             body = body.fuse(box(qx - 2.5, qx + 2.5, y0, y1, LEV_PIVOT_L[1] - 3, LID_Z0))
         body = body.cut(cyl(SEAR_PIN_R + 0.1, 22, base=(qx, sgn * BEAM_Y - 10, LEV_PIVOT_L[1]), direction=(0, 1, 0)))
-    # găuri pentru 2 șuruburi M3 de OPRIRE a pistonului (intrare radială în țeavă, la z=57.6)
-    for sx in (-1, 1):
-        body = body.cut(cyl(1.7, 11.0, base=(sx * 25.0, 0, 57.6), direction=(-sx, 0, 0)))
     # cârlige pentru banda elastică (varianta fără arc): 2 tije "T" pe dedesubtul capacului, la y = ±42
     for sy in (-1, 1):
         body = body.fuse(cyl(4.0, 10.0, base=(0, sy * 42.0, LID_Z0 - 10.0)))             # tjă Ø8
@@ -190,6 +188,17 @@ def lid() -> cq.Shape:
 
 
 # ---------------------------------------------------------------- piston
+THREAD_Z0, THREAD_LEN, THREAD_R, THREAD_D = 37.0, 10.0, 7.0, 1.9   # tija filetata (z 37..47)
+
+
+def _spiral(d: float, r: float, z0: float, z1: float, pitch: float = 2.0) -> cq.Shape:
+    """Filet rotund: cerc d/2 măturat pe o elice de rază r."""
+    hel = cq.Wire.makeHelix(pitch=pitch, height=z1 - z0, radius=r)
+    prof = cq.Workplane("XY").center(r, 0).circle(d / 2.0).wire().val()
+    prof = prof.rotate(cq.Vector(r, 0, 0), cq.Vector(r + 1, 0, 0), 90)
+    return cq.Solid.sweep(prof, [], hel, makeSolid=True).translate(cq.Vector(0, 0, z0))
+
+
 def piston() -> cq.Shape:
     """Local z: taler 0..8, tijă 8..47, platformă 47..52."""
     body = cyl(PLATE_R, PLATE_T)
@@ -198,10 +207,23 @@ def piston() -> cq.Shape:
     )
     body = body.cut(groove)
     body = body.fuse(cyl(STEM_R, STEM_LEN + 1, base=(0, 0, PLATE_T - 1)))
-    body = body.fuse(cyl(PLAT_R, PLAT_T, base=(0, 0, PLATE_T + STEM_LEN)))
     body = cq.Workplane(obj=body).faces(">Z").edges().chamfer(0.8).val()
+    # tija filetata Ø14 (filet rotund, pas 2) pe ultimii 10 mm — platforma se înșurubează aici
+    body = body.cut(cyl(THREAD_R, THREAD_LEN + 2, base=(0, 0, THREAD_Z0 - 1)))
+    body = body.fuse(cyl(THREAD_R - 1.0, THREAD_LEN, base=(0, 0, THREAD_Z0)))
+    body = body.fuse(_spiral(THREAD_D - 0.2, THREAD_R - 0.5, THREAD_Z0, THREAD_Z0 + THREAD_LEN))
     # canal pe dedesubt pentru banda elastică (9 mm lat, 2.5 mm adânc, pe Y, peste tot diametrul)
     body = body.cut(box(-4.5, 4.5, -PLATE_R - 1, PLATE_R + 1, -1.0, 2.5))
+    return body.clean()
+
+
+def platform() -> cq.Shape:
+    """Platforma Ø39 (piesa separată care se înșurubează pe tijă). Local: disc 0..5, ureche filetată -10..0."""
+    body = cyl(PLAT_R, PLAT_T)
+    body = body.fuse(cyl(12.0, THREAD_LEN, base=(0, 0, -THREAD_LEN)))
+    body = body.cut(cyl(THREAD_R + 0.3, THREAD_LEN + 2, base=(0, 0, -THREAD_LEN - 1)))
+    body = body.cut(_spiral(THREAD_D + 0.4, THREAD_R - 0.5, -THREAD_LEN, 0.0))
+    body = cq.Workplane(obj=body).faces(">Z").edges().chamfer(0.8).val()
     return body.clean()
 
 
@@ -318,6 +340,7 @@ def parts() -> dict[str, cq.Shape]:
         "base": base(),
         "lid": lid(),
         "piston": piston(),
+        "platform": platform(),
         "latch": latch(),
         "lever_l": lever("l"),
         "lever_r": lever("r"),
@@ -374,7 +397,7 @@ def main() -> None:
         cq.exporters.export(shape, str(out / f"{name}.stl"), tolerance=0.05, angularTolerance=0.2)
         print(f"{name:9s} {bb.xlen:6.1f}×{bb.ylen:6.1f}×{bb.zlen:6.1f}  {shape.Volume() / 1000:6.0f} cm³  solids={len(shape.Solids())}")
     (out / "report.json").write_text(json.dumps(rep, indent=1))
-    est = launch_estimate(vols["mic"] / 1000, vols["piston"] / 1000)
+    est = launch_estimate(vols["mic"] / 1000, (vols["piston"] + vols["platform"]) / 1000)
     (out / "launch.json").write_text(json.dumps(est, indent=1))
     print("launch:", est)
 

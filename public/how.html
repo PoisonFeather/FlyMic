@@ -93,6 +93,7 @@ const base = await load('base', 0x3a3f4b);
 const lid = await load('lid', 0x30343d);
 const spring = await load('spring', 0xe08a2e);
 const piston = await load('piston', 0x5b8f6b);
+const platform = await load('platform', 0x5b8f6b);
 const latch = await load('latch', 0x3a6ea5);
 const levL = await load('lever_l', 0x8a7f72);
 const levR = await load('lever_r', 0x8a7f72);
@@ -120,11 +121,11 @@ applyCutaway();
 const LID_TOP = 52;
 const TOTAL = 7.8;
 const STEPS = [
-  [0.0, '1 · Armează', 'Pui microfonul peste piedestal și îl apeși în jos: platforma coboară 18 mm și comprimă arcul (≈48 N, 18 mm).'],
+  [0.0, '1 · Armează', 'Pui microfonul peste piedestal și îl apeși în jos: platforma coboară 18 mm și comprimă arcul (≈82 N, 22 mm).'],
   [1.25, '1 · Armează', 'Zăvorul face „clic": dintele intră în canalul talerului (canal R16.8). Acum microfonul stă pe arc (24 mm comprimat).'],
   [2.0, '2 · Apasă butonul', 'Butonul coboară 4 mm și basculează pârghia de sub el; capătul pârghiei ridică pad-ul zăvorului ~2.7 mm.'],
   [3.05, '3 · Zăvorul cedează', 'Zăvorul se rotește 12° în jurul pinului și dintele iese din canal. Talerul e liber. (Butonul din dreapta face exact același lucru, cu pinul lui la x=45.8.)'],
-  [3.45, '4 · Lansare', 'Arcul se destinde 18 mm și aruncă pistonul până la capăt (platforma ajunge la ras cu piedestalul); platforma izbește microfonul la ~2.1 m/s.'],
+  [3.45, '4 · Lansare', 'Arcul se destinde 22 mm și aruncă pistonul până la capăt (platforma ajunge la ras cu piedestalul); platforma izbește microfonul la ~3.1 m/s.'],
   [4.6, '5 · Zbor', 'Microfonul zboară ≈26 cm. Pistonul coboară la loc în teacă, arcul e relaxat (42 mm). Eliberezi butonul — pârghia revine.'],
 ];
 
