@@ -44,6 +44,28 @@ const $ = (sel) => app.querySelector(sel);
 const $$ = (sel) => [...app.querySelectorAll(sel)];
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+const SVG = {
+  vinyl: `<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#100c0a" stroke="#4a3a2b" stroke-width="1.5"/><circle cx="24" cy="24" r="17" fill="none" stroke="#2e241c" stroke-width="1.5"/><circle cx="24" cy="24" r="13" fill="none" stroke="#2e241c" stroke-width="1.5"/><path d="M11.5 18.5a14 14 0 0 1 8-7.5" stroke="#fff" stroke-opacity=".16" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="24" cy="24" r="9.5" fill="#f4b63f"/><circle cx="24" cy="24" r="2.4" fill="#100c0a"/></svg>`,
+  mic: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg>`,
+  play: `<svg class="ic" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2v13.6L19 12z"/></svg>`,
+  replay: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>`,
+  check: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></svg>`,
+  xmark: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`,
+  trophy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v4a5 5 0 0 1-10 0V4z"/><path d="M7 5H4a3 3 0 0 0 3 4"/><path d="M17 5h3a3 3 0 0 1-3 4"/></svg>`,
+};
+
+function topbarHTML() {
+  const round = game ? Math.max(1, game.used.length - game.names.length + 1) : 1;
+  return `<header class="topbar">
+    <span class="brand"><span class="brand-mark" aria-hidden="true">${SVG.vinyl}</span><span class="brand-name">FlyMic</span></span>
+    ${game && game.phase !== 'won' ? `<span class="round">Runda ${round}</span>` : ''}
+  </header>`;
+}
+function stepHTML(n, label) {
+  const bars = [1, 2, 3, 4, 5].map((i) => `<i class="${i < n ? 'done' : i === n ? 'on' : ''}"></i>`).join('');
+  return `<div class="stepwrap"><div class="stepbar" aria-hidden="true">${bars}</div><p class="steps">${esc(label)}</p></div>`;
+}
+
 function save() {
   if (game) localStorage.setItem(STORE_KEY, JSON.stringify(game));
   else localStorage.removeItem(STORE_KEY);
@@ -138,8 +160,9 @@ setInterval(() => {
   } else {
     st.textContent = `${audio.paused ? 'Pauză' : 'Se aude'} · ${mmss(audio.currentTime)} / ${mmss(dur)}`;
   }
-  pb.textContent = audio.paused ? '▶  Ascultă piesa' : '↻  Reia de la început';
-  pb.className = audio.paused ? 'btn btn-big btn-primary' : 'btn';
+  const playing = !audio.paused;
+  pb.innerHTML = playing ? `${SVG.replay} Reia de la început` : `${SVG.play} Ascultă piesa`;
+  pb.className = playing ? 'btn btn-big' : 'btn btn-big btn-primary';
   if (pg) pg.style.width = `${Math.min(100, (audio.currentTime / dur) * 100)}%`;
 }, 400);
 
@@ -199,13 +222,12 @@ function doLaunch() {
   spinning = true;
   render();
   const wheel = $('#wheel');
+  const lbl = wheel ? wheel.querySelector('.lbl') : null;
   let i = 0;
   const t = setInterval(() => {
     i = (i + 1) % R.COLOURS.length;
-    if (wheel) {
-      wheel.className = `wheel bg-${R.COLOURS[i]}`;
-      wheel.textContent = LABELS[R.COLOURS[i]];
-    }
+    if (wheel) wheel.className = `wheel bg-${R.COLOURS[i]}`;
+    if (lbl) lbl.textContent = LABELS[R.COLOURS[i]];
   }, 140);
   launchTimer = setTimeout(() => {
     clearInterval(t);
@@ -222,7 +244,9 @@ function scoreHTML(open = false) {
   if (!game) return '';
   const n = game.names.length;
   const idx = [...Array(n).keys()];
-  const sum = idx.map((i) => `${esc(game.names[i])} ${game.timelines[i].length}/${R.WIN_CARDS}`).join(' · ');
+  const chips = idx
+    .map((i) => `<span class="sc"><b>${esc(game.names[i])}</b><span>${game.timelines[i].length}/${R.WIN_CARDS}</span></span>`)
+    .join('');
   const rows = idx.map((i) => {
     const cards = game.timelines[i]
       .map((id) => {
@@ -236,17 +260,21 @@ function scoreHTML(open = false) {
     </div>`;
   });
   return `<details class="score"${open ? ' open' : ''}>
-    <summary>Scor: ${sum}</summary>
+    <summary><span class="score-chips">${chips}</span></summary>
     <div class="tl-box">${rows.join('')}</div>
   </details>`;
 }
 
 function renderJoin(code) {
   app.innerHTML = `
-    <div class="center"><h1>🎤 FlyMic</h1><p class="muted">Intri în jocul gazdei</p></div>
+    <header class="hero">
+      <span class="hero-mark" aria-hidden="true">${SVG.vinyl}</span>
+      <h1>FlyMic</h1>
+      <p class="tagline">Intri în jocul gazdei</p>
+    </header>
     <div class="card">
-      <label>Numele tău</label>
-      <input id="jName" autocomplete="off" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #0002;font:inherit">
+      <label class="first">Numele tău</label>
+      <input id="jName" autocomplete="off" class="inp">
       <button class="btn btn-primary btn-big" id="jGo">Intră în joc</button>
       <p class="small muted" id="jMsg"></p>
     </div>`;
@@ -266,9 +294,12 @@ function renderJoin(code) {
   if (saved) $('#jName').value = saved;
 }
 function waitJoin(code, name) {
-  app.innerHTML = `<div class="center"><h1>🎤 FlyMic</h1>
-    <p class="muted">Salut, <b>${esc(name)}</b>! Ești în cameră <b>${esc(code)}</b>.</p>
-    <p class="muted" id="jTeam">Așteaptă să înceapă jocul…</p></div>`;
+  app.innerHTML = `<header class="hero">
+      <span class="hero-mark" aria-hidden="true">${SVG.vinyl}</span>
+      <h1>FlyMic</h1>
+      <p class="tagline">Salut, <b>${esc(name)}</b>! Ești în cameră <b>${esc(code)}</b>.</p>
+    </header>
+    <p class="center muted" id="jTeam">Așteaptă să înceapă jocul…</p>`;
   const tick = async () => {
     try {
       const r = await fetch(`/api/room/${code}`);
@@ -290,13 +321,13 @@ function waitJoin(code, name) {
 function lobbyHTML() {
   const link = lobby.code ? `${location.origin}/?join=${lobby.code}` : '';
   const list = lobby.players.length ? lobby.players.map((n) => esc(n)).join(', ') : '— încă nimeni —';
-  return `<details class="lobby" style="margin-top:14px">
-    <summary>👥 Jucători pe telefoanele lor (echipe random)</summary>
+  return `<details class="fold lobby">
+    <summary>Jucători pe telefoanele lor (echipe random)</summary>
     <p class="small muted">Le dai linkul, fiecare își scrie numele, apoi tragi echipele la întâmplare.</p>
-    ${lobby.code ? `<input readonly id="lbLink" value="${esc(link)}" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #0002;font:inherit;margin:6px 0">` : ''}
-    <button class="btn" id="lbMake">${lobby.code ? '🔄 Link nou' : '🔗 Creează link pentru jucători'}</button>
+    ${lobby.code ? `<input readonly id="lbLink" value="${esc(link)}">` : ''}
+    <button class="btn" id="lbMake">${lobby.code ? 'Link nou' : 'Creează link pentru jucători'}</button>
     <p class="small" id="lbPlayers">Jucători: ${list}</p>
-    <button class="btn" id="lbTeams" ${lobby.players.length < 2 ? 'disabled' : ''}>🎲 Formează echipe random (${tempCount})</button>
+    <button class="btn" id="lbTeams" ${lobby.players.length < 2 ? 'disabled' : ''}>Formează echipe random (${tempCount})</button>
   </details>`;
 }
 function wireLobby() {
@@ -379,34 +410,36 @@ function renderSetup() {
     .map((n) => `<button type="button" class="seg-btn${n === tempCount ? ' seg-on' : ''}" data-count="${n}">${n} echipe</button>`)
     .join('');
   app.innerHTML = `
-    <div class="center">
-      <h1>🎤 FlyMic</h1>
-      <p class="muted">Hitster Flying Mic cu muzica ta · ${songs.length} piese</p>
-    </div>
-    ${flash ? `<p class="center muted">${esc(flash)}</p>` : ''}
+    <header class="hero">
+      <span class="hero-mark" aria-hidden="true">${SVG.vinyl}</span>
+      <h1>FlyMic</h1>
+      <p class="tagline">Hitster Flying Mic cu muzica ta</p>
+      <p class="count-pill">${songs.length} piese</p>
+    </header>
+    ${flash ? `<p class="flash">${esc(flash)}</p>` : ''}
     <div class="card">
-      <label>Câte echipe jucător?</label>
+      <label class="first">Câte echipe jucător?</label>
       <div class="seg" id="teamCount">${seg}</div>
       ${inputs}
-      <details class="filters" style="margin-top:14px">
-        <summary>🎚️ Filtre: artiști / decenii / genuri</summary>
-        <label class="small muted">Artiști (despărțiți cu virgulă)</label>
-        <input id="fArt" autocomplete="off" value="${esc(filters.artists)}" placeholder="Eminem, AC/DC, Biggie" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #0002;font:inherit;margin:4px 0 8px">
-        <div class="chips" id="fDec">${DECADES.map((d) => `<button type="button" class="btn chip ${filters.decades.includes(d) ? 'on' : ''}" data-dec="${d}">${String(d).slice(2)}s</button>`).join('')}</div>
-        <div class="chips" id="fGen">${GENRES.map((g) => `<button type="button" class="btn chip ${filters.genres.includes(g) ? 'on' : ''}" data-gen="${g}">${g}</button>`).join('')}</div>
-        <p class="small muted" id="fCount"></p>
-      </details>
-      ${lobbyHTML()}
       <button class="btn btn-primary btn-big" id="start">Începe jocul</button>
-      <p class="small muted">Fiecare echipă primește o piesă de start cu anul vizibil. Primul la ${R.WIN_CARDS} piese ordonate corect câștigă.</p>
-      <details class="addpl">
-        <summary>🎧 Adaugă un playlist din Spotify</summary>
-        <p class="small muted">Lipește linkul unui playlist public (open.spotify.com/playlist/...). Piesele se adaugă la bibliotecă (dubstep-ul e sărit automat) și intră pe loc în pool.</p>
-        <input id="spUrl" autocomplete="off" placeholder="https://open.spotify.com/playlist/..." style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #0002;font:inherit;margin:6px 0">
-        <button class="btn" id="spGo">Importă în bibliotecă</button>
-        <p class="small" id="spMsg"></p>
-      </details>
-    </div>`;
+      <p class="hint">Fiecare echipă primește o piesă de start cu anul vizibil. Primul la ${R.WIN_CARDS} piese ordonate corect câștigă.</p>
+    </div>
+    <details class="fold filters">
+      <summary>Filtre: artiști, decenii, genuri</summary>
+      <label class="small">Artiști (despărțiți cu virgulă)</label>
+      <input id="fArt" class="inp" autocomplete="off" value="${esc(filters.artists)}" placeholder="Eminem, AC/DC, Biggie">
+      <div class="chips" id="fDec">${DECADES.map((d) => `<button type="button" class="btn chip ${filters.decades.includes(d) ? 'on' : ''}" data-dec="${d}">${String(d).slice(2)}s</button>`).join('')}</div>
+      <div class="chips" id="fGen">${GENRES.map((g) => `<button type="button" class="btn chip ${filters.genres.includes(g) ? 'on' : ''}" data-gen="${g}">${g}</button>`).join('')}</div>
+      <p class="small muted" id="fCount"></p>
+    </details>
+    ${lobbyHTML()}
+    <details class="fold addpl">
+      <summary>Adaugă un playlist din Spotify</summary>
+      <p class="small muted">Lipește linkul unui playlist public (open.spotify.com/playlist/...). Piesele se adaugă la bibliotecă (dubstep-ul e sărit automat) și intră pe loc în pool.</p>
+      <input id="spUrl" class="inp" autocomplete="off" placeholder="https://open.spotify.com/playlist/...">
+      <button class="btn" id="spGo">Importă în bibliotecă</button>
+      <p class="small" id="spMsg"></p>
+    </details>`;
   const readNames = () => {
     for (let i = 0; i < tempCount; i++) {
       const el = $(`#n${i}`);
@@ -476,13 +509,12 @@ function renderSetup() {
 }
 
 function renderIdle() {
-  const round = Math.max(1, game.used.length - game.names.length + 1);
   app.innerHTML = `
+    ${topbarHTML()}
     ${scoreHTML()}
-    <p class="steps">Runda ${round}</p>
     <h2 class="headline">Gata de o piesă nouă?</h2>
-    ${flash ? `<p class="center muted">${esc(flash)}</p>` : ''}
-    <button class="btn btn-primary btn-big" id="next">▶  Piesa următoare</button>
+    ${flash ? `<p class="flash">${esc(flash)}</p>` : ''}
+    <button class="btn btn-primary btn-big" id="next">${SVG.play} Piesa următoare</button>
     <p class="lead">Muzica pornește imediat. Cine o recunoaște apasă pe butonul de pe bază.</p>
     ${restartHTML()}`;
   $('#next').onclick = nextSong;
@@ -491,16 +523,17 @@ function renderIdle() {
 
 function renderListening() {
   app.innerHTML = `
+    ${topbarHTML()}
     ${scoreHTML()}
-    <p class="steps">Pasul 1 din 5</p>
+    ${stepHTML(1, 'Pasul 1 din 5')}
     <h2 class="headline">Ascultă piesa</h2>
     <p class="lead">Cine o recunoaște apasă pe butonul de pe bază.</p>
-    <div class="card center">
+    <div class="card player">
       <div class="progress"><i id="pg"></i></div>
-      <p class="muted" id="audioStatus" style="margin:10px 0 0">…</p>
-      <button class="btn" id="playBtn">▶  Ascultă piesa</button>
+      <p class="status" id="audioStatus">…</p>
+      <button class="btn" id="playBtn">${SVG.play} Ascultă piesa</button>
     </div>
-    ${spinning ? `<div class="wheel bg-pink" id="wheel">ROZ</div>` : `<button class="btn btn-primary btn-big" id="launch">🎤  Am recunoscut — LANSAT!</button>`}
+    ${spinning ? `<div class="wheel bg-pink" id="wheel"><div class="record"><span class="lbl">ROZ</span></div></div>` : `<button class="btn btn-primary btn-big" id="launch">${SVG.mic} Am recunoscut — LANSAT!</button>`}
     ${spinning ? '' : `<button class="btn btn-ghost" id="skip">Nimeni nu apasă → piesa următoare</button>`}
     ${restartHTML()}`;
 
@@ -519,10 +552,13 @@ function renderListening() {
 
 function renderCatch() {
   const ch = R.CHALLENGES[game.colour];
-  const buttons = game.names.map((name, i) => `<button class="btn btn-big" data-team="${i}">${esc(name)}</button>`).join('');
+  const buttons = game.names
+    .map((name, i) => `<button class="btn btn-big team-btn" data-team="${i}"><span class="team-idx">${i + 1}</span><span class="team-name">${esc(name)}</span><span class="team-cards">${game.timelines[i].length}/${R.WIN_CARDS}</span></button>`)
+    .join('');
   app.innerHTML = `
+    ${topbarHTML()}
     ${scoreHTML()}
-    <p class="steps">Pasul 2 din 5</p>
+    ${stepHTML(2, 'Pasul 2 din 5')}
     <h2 class="headline">Cine a prins microfonul?</h2>
     <p class="center"><span class="pill bg-${game.colour}">${LABELS[game.colour]}</span></p>
     <p class="lead">Culoarea bazei → provocarea: <b>${esc(ch.label)}</b></p>
@@ -549,17 +585,18 @@ function renderChallenge() {
   const word = CHANCE_WORDS[game.attempts] || `Șansa ${game.attempts}`;
   const who = esc(game.names[game.answering]);
   app.innerHTML = `
+    ${topbarHTML()}
     ${scoreHTML()}
-    <p class="steps">Pasul 3 din 5</p>
+    ${stepHTML(3, 'Pasul 3 din 5')}
     <h2 class="headline">${game.attempts === 1 ? `Răspunde: ${who}` : `${word}: ${who}`}</h2>
     <div class="chal bg-${game.colour}">
       <div class="lbl">${esc(ch.label)}</div>
       <div class="hint">${esc(ch.hint)}</div>
     </div>
-    ${game.colour === 'yellow' ? `<button class="btn" id="pause">⏸  Pauză muzică</button>` : ''}
+    ${game.colour === 'yellow' ? `<button class="btn" id="pause">Pauză muzică</button>` : ''}
     <div class="row">
-      <button class="btn btn-good" id="ok">✅  Corect</button>
-      <button class="btn btn-bad" id="no">❌  Greșit</button>
+      <button class="btn btn-big btn-good" id="ok">${SVG.check} Corect</button>
+      <button class="btn btn-big btn-bad" id="no">${SVG.xmark} Greșit</button>
     </div>
     ${restartHTML()}`;
   if (game.colour === 'yellow') {
@@ -583,11 +620,12 @@ function renderPlace() {
   const team = game.placementTeam;
   if (!placeReady) {
     app.innerHTML = `
+      ${topbarHTML()}
       ${scoreHTML()}
-      <p class="steps">Pasul 4 din 5</p>
+      ${stepHTML(4, 'Pasul 4 din 5')}
       <h2 class="headline">Dă telefonul echipei ${esc(game.names[team])}</h2>
       <p class="lead">Doar ei aleg locul piesei pe timeline — nimeni nu vede titlul încă.</p>
-      <button class="btn btn-primary btn-big" id="ready">Suntem gata →</button>
+      <button class="btn btn-primary btn-big" id="ready">Suntem gata</button>
       ${restartHTML()}`;
     $('#ready').onclick = () => {
       placeReady = true;
@@ -600,17 +638,18 @@ function renderPlace() {
   let html = '';
   for (let i = 0; i <= tl.length; i++) {
     const label = i === 0 ? 'înainte de toate' : i === tl.length ? 'după toate' : 'între acestea';
-    html += `<button class="slot" data-slot="${i}">▲ ${label}</button>`;
+    html += `<button class="slot" data-slot="${i}"><span class="slot-plus">+</span>${label}</button>`;
     if (i < tl.length) {
       const s = songOf(tl[i]);
-      html += `<div class="tl-card" style="font-size:16px;padding:10px 12px"><b>${s.year}</b> ${esc(s.title)} · ${esc(s.artist)}</div>`;
+      html += `<div class="tl-card tl-big"><b>${s.year}</b> ${esc(s.title)} · ${esc(s.artist)}</div>`;
     }
   }
   app.innerHTML = `
-    <p class="steps">Pasul 4 din 5 · ${esc(game.names[team])}</p>
+    ${topbarHTML()}
+    ${stepHTML(4, `Pasul 4 din 5 · ${game.names[team]}`)}
     <h2 class="headline">Unde intră piesa?</h2>
     <p class="lead">Apasă pe locul potrivit după anul piesei.</p>
-    ${html}
+    <div class="timeline-pick">${html}</div>
     ${restartHTML()}`;
   $$('[data-slot]').forEach((b) => {
     b.onclick = () => {
@@ -632,18 +671,19 @@ function renderRevealed() {
       ? 'Poziție corectă — cardul rămâne!'
       : 'Poziție greșită — cardul se aruncă';
   app.innerHTML = `
-    <p class="steps">Pasul 5 din 5</p>
+    ${topbarHTML()}
+    ${stepHTML(5, 'Pasul 5 din 5')}
     <h2 class="headline">Rezultatul rundei</h2>
     <div class="card reveal center">
-      <span class="badge ${good ? 'badge-good' : 'badge-bad'}">${good ? '✅ ' : '❌ '}${msg}</span>
+      <span class="badge ${good ? 'badge-good' : 'badge-bad'}">${good ? SVG.check : SVG.xmark} ${msg}</span>
       <img class="cover" src="/api/art/${s.id}" alt="" onerror="this.style.display='none'">
       <h2>${esc(s.title)}</h2>
       <div class="artist">${esc(s.artist)}</div>
-      <div class="muted" style="font-size:16px;margin-top:2px">${s.group ? '👥 Grupă' : '🎤 Solo artist'}</div>
+      <div class="type">${s.group ? 'Grupă' : 'Solo artist'}</div>
       <div class="year">${s.year}</div>
     </div>
     ${scoreHTML()}
-    <button class="btn btn-primary btn-big" id="next">Runda următoare →</button>
+    <button class="btn btn-primary btn-big" id="next">Runda următoare</button>
     ${restartHTML()}`;
   $('#next').onclick = () => {
     game = R.nextRound(game);
@@ -656,9 +696,10 @@ function renderRevealed() {
 function renderWon() {
   const s = game.last ? songOf(game.last.songId) : null;
   app.innerHTML = `
-    <h1 class="center">🏆</h1>
+    ${topbarHTML()}
+    <div class="trophy" aria-hidden="true">${SVG.trophy}</div>
     <h2 class="headline">${esc(game.names[game.winner])} câștigă!</h2>
-    ${s ? `<div class="card center"><b>${s.year}</b> · ${esc(s.title)} — ${esc(s.artist)}</div>` : ''}
+    ${s ? `<div class="card center win-song"><b>${s.year}</b> · ${esc(s.title)} — ${esc(s.artist)}</div>` : ''}
     ${scoreHTML(true)}
     <button class="btn btn-primary btn-big" id="newgame">Joc nou</button>`;
   $('#newgame').onclick = () => {
