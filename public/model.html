@@ -20,11 +20,11 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud">
-  <h1>FlyMic — lansator v4 (puck cu 2 butoane)</h1>
-  <p><span class="sw" style="background:#c9413b"></span>Microfon Ø54×175 (capsulă cu dom) · butoane Ø50 ×2</p>
-  <p><span class="sw" style="background:#3a3f4b"></span>Bază puck 200×130×46 + piedestal Ø48×60 (mecanismul înăuntru)</p>
-  <p><span class="sw" style="background:#8a7f72"></span>Pârghii · tijă · zăvor · taler · dop microfon</p>
-  <p style="font-size:12px;opacity:.75">Trage pentru rotire · scroll/pinch zoom · <a href="/model.html?asm=1">vezi asamblat</a> · <a href="/how.html"><b>▶ cum funcționează</b></a></p>
+  <h1>FlyMic — lansator v5 (baie deschisă + capac)</h1>
+  <p><span class="sw" style="background:#c9413b"></span>Microfon Ø54×175 (fund plin) · butoane Ø50 ×2</p>
+  <p><span class="sw" style="background:#3a3f4b"></span>Bază puck 200×130×46 (baie deschisă) + capac cu piedestal Ø48×34</p>
+  <p><span class="sw" style="background:#8a7f72"></span>Piston (taler+tijă+platformă) · zăvor · 2 pârghii · arcul ~40 N</p>
+  <p style="font-size:12px;opacity:.75">Trage pentru rotire · <a href="/model.html?asm=1">asamblat</a> · <a href="/how.html"><b>▶ cum funcționează</b></a></p>
 </div>
 <script type="module">
 import * as THREE from 'three';
@@ -93,32 +93,28 @@ async function part(name, color, { x = 0, y = 0, z = 0, drop = false } = {}) {
 }
 
 if (ASM) {
-  // vederea asamblată: mic armat peste piedestal, taler armat, butoane pe capac
-  await part('base_a', DARK, {});
-  await part('base_b', DARK, {});
-  await part('spring', GREY, { y: 48 });
-  await part('piston', GREY, { y: 68 });
-  await part('sear', GREY, {});
-  await part('push_rod', GREY, { x: 20.4, y: 32 });
+  // ansamblu v5: baie deschisă sub capac — arcul, pistonul, zăvorul și pârghiile se văd prin capacul transparent
+  await part('base', DARK, {});
+  await part('lid', DARK, {});
+  await part('spring', GREY, { y: 4 });
+  await part('piston', GREY, { y: 14 });
+  await part('latch', GREY, {});
   await part('lever_l', GREY, {});
   await part('lever_r', GREY, {});
-  await part('button', RED, { x: -62, y: 43.5 });
-  await part('button', RED, { x: 62, y: 43.5 });
+  await part('button', RED, { x: -62, y: 46 });
+  await part('button', RED, { x: 62, y: 46 });
   await part('mic', RED, { y: 66 });
-  await part('mic_plug', GREY, { y: 74 });
+  for (const m of scene.children) if (m.isMesh && (m.material.color.getHex() === DARK)) { m.material.transparent = true; m.material.opacity = 0.18; m.material.depthWrite = false; }
 } else {
-  // piesele separate
   await part('mic', RED, { x: -160, drop: true });
-  await part('base_a', DARK, { x: 40 });
-  await part('base_b', DARK, { x: 40 });
-  await part('mic_plug', GREY, { x: -125, z: 105, drop: true });
+  await part('base', DARK, { x: 40 });
+  await part('lid', DARK, { x: 40, y: 70 });
   await part('button', RED, { x: -90, z: 105, drop: true });
   await part('lever_l', GREY, { x: -50, z: 105, drop: true });
-  await part('lever_r', GREY, { x: -14, z: 105, drop: true });
-  await part('push_rod', GREY, { x: 20, z: 105, drop: true });
-  await part('sear', GREY, { x: 48, z: 105, drop: true });
-  await part('piston', GREY, { x: 80, z: 105, drop: true });
-  await part('spring', GREY, { x: 112, z: 105, drop: true });
+  await part('lever_r', GREY, { x: -10, z: 105, drop: true });
+  await part('latch', GREY, { x: 25, z: 105, drop: true });
+  await part('piston', GREY, { x: 65, z: 105, drop: true });
+  await part('spring', GREY, { x: 100, z: 105, drop: true });
 }
 
 function resize() {

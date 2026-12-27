@@ -27,11 +27,10 @@
 <canvas id="c"></canvas>
 <div id="step"><h1 id="ttl">—</h1><p id="txt">se încarcă…</p></div>
 <div class="legend">
-  <div><span class="sw" style="background:#e08a2e"></span>arc</div>
-  <div><span class="sw" style="background:#5b8f6b"></span>taler</div>
+  <div><span class="sw" style="background:#e08a2e"></span>arc (cumpărat)</div>
+  <div><span class="sw" style="background:#5b8f6b"></span>piston (taler+tijă+platformă)</div>
   <div><span class="sw" style="background:#3a6ea5"></span>zăvor</div>
-  <div><span class="sw" style="background:#cfa14a"></span>tijă</div>
-  <div><span class="sw" style="background:#8a7f72"></span>pârghii / dop</div>
+  <div><span class="sw" style="background:#8a7f72"></span>pârghii</div>
   <div><span class="sw" style="background:#c9413b"></span>butoane / microfon</div>
 </div>
 <div id="ctl">
@@ -54,9 +53,9 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#F6EFE4');
 
 const camera = new THREE.PerspectiveCamera(30, 1, 1, 4000);
-camera.position.set(230, 330, 780);
+camera.position.set(240, 300, 700);
 const controls = new OrbitControls(camera, canvas);
-controls.target.set(0, 135, 0);
+controls.target.set(0, 80, 0);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.495;
 
@@ -73,10 +72,9 @@ grid.position.y = -0.5;
 scene.add(grid);
 
 const loader = new STLLoader();
-let baseGroup = [];
 async function load(name, color) {
   const g = await loader.loadAsync(`/stl/${name}.stl`);
-  g.rotateX(-Math.PI / 2);            // model z-up -> three y-up
+  g.rotateX(-Math.PI / 2);
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.08 }));
   scene.add(m);
@@ -85,47 +83,48 @@ async function load(name, color) {
 function pivotGroup(mesh, px, py) {
   const g = new THREE.Group();
   g.position.set(px, py, 0);
-  mesh.position.set(-px, -py, 0);   // geometria e deja în coordonatele de asamblare
+  mesh.position.set(-px, -py, 0);
   g.add(mesh);
   scene.add(g);
   return g;
 }
 
-// ---- piese ----
-const baseA = await load('base_a', 0x30343d);
-const baseB = await load('base_b', 0x30343d);
-baseGroup = [baseA, baseB];
+const base = await load('base', 0x3a3f4b);
+const lid = await load('lid', 0x30343d);
 const spring = await load('spring', 0xe08a2e);
 const piston = await load('piston', 0x5b8f6b);
-const sear = await load('sear', 0x3a6ea5);
-const rod = await load('push_rod', 0xcfa14a);
+const latch = await load('latch', 0x3a6ea5);
 const levL = await load('lever_l', 0x8a7f72);
 const levR = await load('lever_r', 0x8a7f72);
 const btnL = await load('button', 0xc9413b);
 const btnR = await load('button', 0xc9413b);
 const mic = await load('mic', 0xb2352f);
-const plug = await load('mic_plug', 0x8a7f72);
 
-// stative cu pivot
-const searG = pivotGroup(sear, 18.5, 80.2);
-const levLG = pivotGroup(levL, 6.75, 29.5);
-const levRG = pivotGroup(levR, 28.4, 29.5);
-levR.position.set(0, 0, 0);
-levR.rotation.set(0, 0, 0);
+const latchG = pivotGroup(latch, 21.5, 33);
+const levLG = pivotGroup(levL, -2, 27);
+const levRG = pivotGroup(levR, -2, 27);
 
-const SPRING_BASE = 48, SPRING_H = 20;
-const Y = (z) => z;                   // model z == three y
-const MIC_DX = 0;
+const translucent = [base, lid, mic];
+let cutaway = true;
+function applyCutaway() {
+  for (const m of translucent) {
+    m.material.transparent = cutaway;
+    m.material.opacity = cutaway ? (m === mic ? 0.22 : 0.16) : 1;
+    m.material.depthWrite = !cutaway;
+    m.material.needsUpdate = true;
+  }
+}
+applyCutaway();
 
 // ---- timeline ----
-const TOTAL = 9.4;
+const TOTAL = 7.8;
 const STEPS = [
-  [0.0, '1 · Armează', 'Pui microfonul peste piedestal și îl apeși în jos: dopul lui împinge talerul, care coboară 24 mm și comprimă arcul (≈42 N).'],
-  [2.5, '1 · Armează', 'Zăvorul se prinde: dintele lui intră în canalul talerului. Acum microfonul stă pe arc, ținut de zăvor.'],
-  [3.4, '2 · Apasă butonul', 'Butonul coboară 4 mm și basculează pârghia de sub capac; capătul ei ridică tija verticală (0.8 mm).'],
-  [4.8, '3 · Zăvorul cedează', 'Tija ridică coada zăvorului → dintele iese din canalul talerului. Nimic nu mai ține talerul.'],
-  [6.0, '4 · Lansare', 'Arcul se destinde 24 mm și aruncă talerul până în inelul de oprire (z=98); talerul izbește dopul microfonului, care pleacă cu ≈2.9 m/s.'],
-  [7.0, '5 · Zbor', 'Microfonul zboară ≈42 cm. Arcul e relaxat, talerul e sus. Pui microfonul la loc pentru runda următoare.'],
+  [0.0, '1 · Armează', 'Pui microfonul peste piedestal și îl apeși în jos: platforma coboară 18 mm și comprimă arcul (≈40 N).'],
+  [1.25, '1 · Armează', 'Zăvorul face „clic": dintele intră în canalul talerului (canal R16, dinte de 2 mm). Acum microfonul stă pe arc.'],
+  [2.0, '2 · Apasă butonul', 'Butonul coboară 4 mm și basculează pârghia de sub el; capătul pârghiei ridică pad-ul zăvorului ~2.7 mm.'],
+  [3.05, '3 · Zăvorul cedează', 'Zăvorul se rotește 12° în jurul pinului și dintele iese din canal. Talerul e liber.'],
+  [3.45, '4 · Lansare', 'Arcul se destinde 18 mm și aruncă pistonul până la capăt (platforma ajunge la ras cu piedestalul); platforma izbește microfonul la ~2.1 m/s.'],
+  [4.6, '5 · Zbor', 'Microfonul zboară ≈23 cm. Pistonul coboară la loc în teacă, arcul e relaxat (28 mm). Eliberezi butonul — pârghia revine.'],
 ];
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -133,46 +132,40 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (k) => k * k * (3 - 2 * k);
 const span = (t, a, b) => smooth(clamp((t - a) / (b - a), 0, 1));
 
+const PISTON_UP = 32, PISTON_DOWN = 14, PLAT_H = 52; // microfon_z = piston_z + 52
+const LATCH_DEG = (12.2 * Math.PI) / 180;
+const LEV_DEG = 4 / 60;                               // 4 mm la braț de 60 mm
+
 function stateAt(t) {
-  // mic (z = bottom), piston (z = bottom), sear (deg), press (0..1), rod (mm)
-  const p = {};
-  // arming: mic 260 -> 66 in 0..2.4
-  p.micZ = lerp(260, 66, span(t, 0, 2.4));
-  // piston follows the plug: micZ+2, clamped 68..92
-  p.pistonZ = clamp(p.micZ + 2, 68, 92);
-  // launch 6.0..6.35: piston 68 -> 92, mic follows; then free flight 6.35..7.1
-  const k = span(t, 6.0, 6.32);
-  p.pistonZ = t < 6.0 ? p.pistonZ : lerp(68, 92, k);
-  if (t >= 6.0) {
-    p.micZ = t < 6.32 ? lerp(66, 90, k) : lerp(90, 210, span(t, 6.32, 7.1));
-  }
-  // sear angle (deg): released -17 => three +17 deg
-  let deg = 17;                                       // start: deblocat (talerul liber)
-  deg = lerp(17, 0, span(t, 2.5, 2.85));              // snap in
-  deg = lerp(deg, 17, span(t, 4.8, 5.7));             // release
-  p.searDeg = deg;
-  // button press / lever / rod in 3.4..4.2, release 6.2..6.6
-  p.press = span(t, 3.4, 4.15) * (1 - span(t, 6.2, 6.7));
-  return p;
+  const s = {};
+  let pz = lerp(PISTON_UP, PISTON_DOWN, span(t, 0.0, 1.2));
+  if (t >= 3.35) pz = lerp(PISTON_DOWN, PISTON_UP, span(t, 3.35, 3.62));
+  s.pistonZ = pz;
+  s.micZ = pz + PLAT_H;
+  if (t > 3.62) s.micZ = lerp(PISTON_UP + PLAT_H, PISTON_UP + PLAT_H + 115, span(t, 3.62, 4.5));
+  let deg = LATCH_DEG;
+  deg = lerp(deg, 0, span(t, 1.25, 1.65));
+  deg = lerp(deg, LATCH_DEG, span(t, 2.85, 3.35));
+  s.latch = deg;
+  s.press = span(t, 2.4, 3.15) * (1 - span(t, 4.9, 5.5));
+  return s;
 }
 
+let lastStep = null;
 function apply(t) {
-  const p = stateAt(t);
-  mic.position.set(MIC_DX, p.micZ, 0);
-  plug.position.set(MIC_DX, p.micZ + 8, 0);
-  piston.position.set(0, p.pistonZ, 0);
-  const h = Math.max(8, p.pistonZ - SPRING_BASE);
-  spring.position.set(0, SPRING_BASE, 0);
-  spring.scale.set(1, h / SPRING_H, 1);
-  searG.rotation.z = (p.searDeg * Math.PI) / 180;
-  // lever + rod
-  const th = (p.press * 4) / 68.75;      // rad (butonul din stanga apasat 4 mm)
-  levLG.rotation.z = th;
-  rod.position.set(20.4, 32 + p.press * 0.8, 0);
-  btnL.position.set(-62, 43.5 - p.press * 4, 0);
-  // step text
+  const s = stateAt(t);
+  piston.position.set(0, s.pistonZ, 0);
+  const h = Math.max(6, s.pistonZ - 4);
+  spring.position.set(0, 4, 0);
+  spring.scale.set(1, h / 10, 1);
+  mic.position.set(0, s.micZ, 0);
+  latchG.rotation.z = s.latch;
+  levLG.rotation.z = s.press * LEV_DEG;
+  levRG.rotation.z = s.press * LEV_DEG;
+  btnL.position.set(-62, 46 - s.press * 4, 0);
+  btnR.position.set(62, 46, 0);
   let cur = STEPS[0];
-  for (const s of STEPS) if (t >= s[0]) cur = s;
+  for (const st of STEPS) if (t >= st[0]) cur = st;
   if (cur !== lastStep) {
     lastStep = cur;
     document.getElementById('ttl').textContent = cur[1];
@@ -180,55 +173,35 @@ function apply(t) {
   }
   document.querySelector('#bar i').style.width = `${(t / TOTAL) * 100}%`;
 }
-let lastStep = null;
 
-// ---- play control ----
+// ---- controls ----
 let t = 0, playing = true, last = performance.now();
 document.getElementById('bPlay').onclick = (e) => {
   playing = !playing;
   e.target.textContent = playing ? '⏸ pauză' : '▶ rulează';
 };
 document.getElementById('bRestart').onclick = () => { t = 0; };
-let transparent = true;
 document.getElementById('bBase').onclick = (e) => {
-  transparent = !transparent;
-  for (const m of baseGroup) {
-    m.material.transparent = transparent;
-    m.material.opacity = transparent ? 0.18 : 1;
-    m.material.depthWrite = !transparent;
-    m.material.needsUpdate = true;
-  }
-  mic.material.transparent = transparent;
-  mic.material.opacity = transparent ? 0.28 : 1;
-  mic.material.depthWrite = !transparent;
-  mic.material.needsUpdate = true;
-  e.target.classList.toggle('on', transparent);
-  e.target.textContent = transparent ? 'secțiune: ON' : 'secțiune: OFF';
+  cutaway = !cutaway;
+  applyCutaway();
+  e.target.classList.toggle('on', cutaway);
+  e.target.textContent = cutaway ? 'secțiune: ON' : 'secțiune: OFF';
 };
-for (const m of baseGroup) {
-  m.material.transparent = true;
-  m.material.opacity = 0.18;
-  m.material.depthWrite = false;
-}
-mic.material.transparent = true;
-mic.material.opacity = 0.28;
-mic.material.depthWrite = false;
 let zoomed = false;
 document.getElementById('bZoom').onclick = (e) => {
   zoomed = !zoomed;
   if (zoomed) {
-    controls.target.set(8, 72, 0);
-    camera.position.set(110, 150, 300);
+    controls.target.set(10, 30, 0);
+    camera.position.set(150, 130, 250);
   } else {
-    controls.target.set(0, 135, 0);
-    camera.position.set(230, 330, 780);
+    controls.target.set(0, 80, 0);
+    camera.position.set(240, 300, 700);
   }
   e.target.classList.toggle('on', zoomed);
   e.target.textContent = zoomed ? '🔍 vedere generală' : '🔍 zoom pe mecanism';
 };
+window.__setT = (sec) => { playing = false; t = sec; document.getElementById('bPlay').textContent = '▶ rulează'; };
 window.__zoom = (on) => { if (on !== zoomed) document.getElementById('bZoom').click(); };
-// hook pentru capturi: __setT(secunde)
-window.__setT = (s) => { playing = false; t = s; document.getElementById('bPlay').textContent = '▶ rulează'; };
 
 function resize() {
   const w = innerWidth, h = innerHeight;

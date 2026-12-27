@@ -1,10 +1,8 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["cadquery"]
-# ///
-"""Assembly interference check for the FlyMic v4 model."""
+# /// Assembly check for the FlyMic v5 (open-bay, two-shell) design.
 import importlib.util
-import sys
 
 import cadquery as cq
 
@@ -13,60 +11,63 @@ V = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(V)
 
 
-def moved(shape, dx=0, dy=0, dz=0):
-    return shape.translate(cq.Vector(dx, dy, dz))
+def mv(s, dz=0.0, dy=0.0, dx=0.0):
+    return s.translate(cq.Vector(dx, dy, dz))
 
 
-def vol(s):
+def v(s):
     try:
         return s.Volume()
     except Exception:
         return -1.0
 
 
-def check(name, a, b):
-    inter = a.intersect(b)
-    v = vol(inter)
-    flag = "OK" if v < 1 else "COLLIDE"
+def chk(name, a, b):
+    i = a.intersect(b)
+    vol = v(i)
     extra = ""
-    if v >= 1:
-        bb = inter.BoundingBox()
+    if vol >= 1:
+        bb = i.BoundingBox()
         extra = f" bbox=({bb.xmin:.1f},{bb.ymin:.1f},{bb.zmin:.1f})-({bb.xmax:.1f},{bb.ymax:.1f},{bb.zmax:.1f})"
-    print(f"{flag:8s} {name:50s} {v:8.1f} mm³{extra}")
+    print(f"{'OK' if vol < 1 else 'COLLIDE':8s} {name:46s} {vol:8.1f} mm³{extra}")
 
 
-base = V.base_half("a").fuse(V.base_half("b")).clean()
-piston = V.piston()
-sear = V.sear()
-mic = V.mic()
-plug = V.mic_plug()
-rod = moved(V.push_rod(), V.PUSH_X, 0, 32.0)
-lev_l = moved(V.lever("l"), 0, 0, 0)
-lev_r = moved(V.lever("r"), 0, 0, 0)
-btn = V.button()
+def rot_y(shape, cx, cz, deg):
+    return shape.rotate(cq.Vector(cx, 0, cz), cq.Vector(cx, 1, cz), deg)
 
-piston_armed = moved(piston, 0, 0, V.PISTON_ARMED_Z)
-mic_armed = moved(mic, 0, 0, V.MIC_BOTTOM_ARMED)
-plug_armed = moved(plug, 0, 0, V.PLUG_BOTTOM_ARMED)
-btn_rest = moved(btn, V.BTN_X, 0, 43.5)
-btn_pressed = moved(btn, V.BTN_X, 0, 39.5)
 
-check("piston armed (z=68) ∩ base", piston_armed, base)
-check("mic armed (z=66) ∩ base", mic_armed, base)
-check("mic armed ∩ sear rest", mic_armed, sear)
-check("mic armed ∩ piston armed", mic_armed, piston_armed)
-check("plug armed ∩ piston (boss enters socket)", plug_armed, piston_armed)
-check("plug armed ∩ mic (plug sits in the bore)", plug_armed, mic_armed)
-check("sear rest ∩ base", sear, base)
-check("push rod ∩ base", rod, base)
-check("push rod ∩ levers", rod, lev_l.fuse(lev_r))
-check("lever_l ∩ base", lev_l, base)
-check("lever_r ∩ base", lev_r, base)
-check("lever_l ∩ lever_r", lev_l, lev_r)
-check("button rest ∩ base", btn_rest, base)
-check("button pressed 4 mm ∩ base", btn_pressed, base)
-check("base_a ∩ base_b", V.base_half("a"), V.base_half("b"))
+base = V.base()
+lid = V.lid()
+piston = mv(V.piston(), V.PISTON_ARMED_Z)
+latch = V.latch()
+lev_l = V.lever("l")
+lev_r = V.lever("r")
+btn_l = mv(V.button(), V.LID_Z0, dx=-V.BTN_X)
+btn_press = mv(V.button(), V.LID_Z0 - 4.0, dx=-V.BTN_X)
 
-rot = sear.rotate(cq.Vector(V.SEAR_PIN[0], 0, V.SEAR_PIN[1]), cq.Vector(V.SEAR_PIN[0], 1, V.SEAR_PIN[1]), -17)
+chk("piston armed ∩ base", piston, base)
+chk("piston armed ∩ lid", piston, lid)
+chk("latch ∩ base", latch, base)
+chk("latch ∩ piston (tooth in groove)", latch, piston)
+chk("latch ∩ lid", latch, lid)
+chk("lever_l ∩ base", lev_l, base)
+chk("lever_r ∩ base", lev_r, base)
+chk("lever_l ∩ piston", lev_l, piston)
+chk("lever_l ∩ latch (touch at pad)", lev_l, latch)
+chk("lever_l ∩ lever_r", lev_l, lev_r)
+chk("lever_l ∩ lid", lev_l, lid)
+chk("button rest ∩ base", btn_l, base)
+chk("button rest ∩ lid", btn_l, lid)
+chk("button rest ∩ lever_l", btn_l, lev_l)
+
+# mișcări
+px, pz = V.SEAR_PIN
+rot = rot_y(latch, px, pz, -12.2)
 bb = rot.BoundingBox()
-print(f"sear rotated 17° (release): ∩ base={vol(rot.intersect(base)):.1f} mm³, ∩ piston={vol(rot.intersect(piston_armed)):.1f} mm³ (both must be ~0), tooth tip now x={rot.intersect(moved(V.mic_plug(),0,0,74)).BoundingBox().xmin if False else 0}")
+print(f"latch rotit -12.2°: xmin={bb.xmin:.1f} (trebuie > 18.0 = eliberat), ∩ base={v(rot.intersect(base)):.1f}, ∩ piston={v(rot.intersect(piston)):.1f}")
+# pârghia: butonul apasă la x=-62 → capătul din x=38 urcă
+lx, lz = V.LEV_PIVOT
+for ang in (2.0, -2.0):
+    rl = rot_y(lev_l, lx, lz, ang)
+    bbl = rl.BoundingBox()
+    print(f"lever_l rotit {ang:+.1f}°: zmax capăt x>30 = {bbl.zmax:.2f} (rest 30.0), zmin = {bbl.zmin:.2f}")
