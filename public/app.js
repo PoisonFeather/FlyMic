@@ -48,20 +48,30 @@ function stopAudio() {
 }
 function startAudio() {
   if (!game?.current) return;
-  audio.dataset.songId = game.current;
-  audio.src = `/api/preview/${game.current}`;
-  audio.currentTime = 0;
-  audio.play().catch(() => {});
+  if (audio.dataset.songId !== game.current) {
+    audio.dataset.songId = game.current;
+    audio.src = `/api/preview/${game.current}`;
+  }
+  // Safari/WebKit: setting currentTime before metadata loads throws — it would stop play() from running
+  try {
+    audio.currentTime = 0;
+  } catch {}
+  const p = audio.play();
+  if (p && typeof p.catch === 'function') p.catch(() => {});
 }
 function playOrReplay() {
   if (game?.current && audio.dataset.songId !== game.current) {
     audio.dataset.songId = game.current;
     audio.src = `/api/preview/${game.current}`;
   }
-  if (audio.paused) audio.play().catch(() => {});
-  else {
-    audio.currentTime = 0;
-    audio.play().catch(() => {});
+  if (audio.paused) {
+    const p = audio.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } else {
+    try {
+      audio.currentTime = 0;
+      audio.play().catch(() => {});
+    } catch {}
   }
 }
 audio.addEventListener('error', () => {
