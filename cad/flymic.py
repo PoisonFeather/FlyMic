@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
+import zipfile
 from pathlib import Path
 
 import cadquery as cq
@@ -376,12 +378,81 @@ def launch_estimate(mic_cm3: float, piston_cm3: float) -> dict:
     }
 
 
+STEP_COLORS = {
+    "base": (0.62, 0.65, 0.68),
+    "lid": (0.78, 0.80, 0.82),
+    "piston": (0.90, 0.55, 0.20),
+    "platform": (0.95, 0.72, 0.30),
+    "latch": (0.80, 0.25, 0.25),
+    "lever_l": (0.25, 0.55, 0.85),
+    "lever_r": (0.25, 0.75, 0.65),
+    "pin": (0.95, 0.85, 0.20),
+    "button": (0.35, 0.35, 0.38),
+    "mic": (0.20, 0.20, 0.22),
+    "spring": (0.55, 0.55, 0.60),
+}
+
+
+def _pin_y(length: float = 22.0) -> cq.Shape:
+    """Pin along +Y (local z 0..length -> y 0..length)."""
+    return pin(length).rotate(cq.Vector(0, 0, 0), cq.Vector(1, 0, 0), -90)
+
+
+def assembly() -> cq.Assembly:
+    """Assembled (armed) state: piston at z=26, mic at z=78, spring on the floor."""
+    px, pz = SEAR_PIN
+    lx, lz = LEV_PIVOT_L
+    rx, rz = LEV_PIVOT_R
+    items: list[tuple[str, cq.Shape]] = [
+        ("base", base()),
+        ("lid", lid()),
+        ("spring", spring().translate(cq.Vector(0, 0, FLOOR + SPRING["wire"] / 2.0))),
+        ("piston", piston().translate(cq.Vector(0, 0, PISTON_ARMED_Z))),
+        ("platform", platform().translate(cq.Vector(0, 0, PISTON_ARMED_Z + PLATE_T + STEM_LEN))),
+        ("latch", latch()),
+        ("lever_l", lever("l")),
+        ("lever_r", lever("r")),
+        ("pin_latch", _pin_y(22.0).translate(cq.Vector(px, -11.0, pz))),
+        ("pin_lever_l", _pin_y(22.0).translate(cq.Vector(lx, BEAM_Y - 11.0, lz))),
+        ("pin_lever_r", _pin_y(22.0).translate(cq.Vector(rx, -BEAM_Y - 11.0, rz))),
+        ("button_l", button().translate(cq.Vector(-BTN_X, 0, LID_Z1))),
+        ("button_r", button().translate(cq.Vector(BTN_X, 0, LID_Z1))),
+        ("mic", mic().translate(cq.Vector(0, 0, PISTON_ARMED_Z + PISTON_TOTAL))),
+    ]
+    assy = cq.Assembly(name="flymic")
+    for name, shape in items:
+        key = "pin" if name.startswith("pin") else "button" if name.startswith("button") else name
+        r, g, b = STEP_COLORS[key]
+        assy.add(shape, name=name, color=cq.Color(r, g, b))
+    return assy
+
+
+def export_steps(shapes: dict[str, cq.Shape], out: Path = Path("step"), public: Path = Path("public/step")) -> None:
+    """Write STEP files for Fusion 360: one per part plus the assembled model."""
+    out.mkdir(exist_ok=True)
+    files: list[Path] = []
+    for name, shape in shapes.items():
+        path = out / f"{name}.step"
+        cq.exporters.export(shape, str(path), exportType="STEP")
+        files.append(path)
+    asm_path = out / "flymic_assembly.step"
+    assembly().export(str(asm_path))
+    files.append(asm_path)
+    public.mkdir(parents=True, exist_ok=True)
+    for path in files:
+        shutil.copy2(path, public / path.name)
+    with zipfile.ZipFile(public / "flymic-step.zip", "w", zipfile.ZIP_DEFLATED) as zf:
+        for path in files:
+            zf.write(path, path.name)
+
+
 def main() -> None:
     out = Path("stl")
     out.mkdir(exist_ok=True)
     vols = {}
     rep = []
-    for name, shape in parts().items():
+    shapes = parts()
+    for name, shape in shapes.items():
         if not shape.isValid():
             raise SystemExit(f"{name}: invalid solid")
         bb = shape.BoundingBox()
@@ -400,6 +471,8 @@ def main() -> None:
     est = launch_estimate(vols["mic"] / 1000, (vols["piston"] + vols["platform"]) / 1000)
     (out / "launch.json").write_text(json.dumps(est, indent=1))
     print("launch:", est)
+    export_steps(shapes)
+    print(f"step: {len(shapes)} piese + flymic_assembly.step (step/ si public/step/)")
 
 
 if __name__ == "__main__":

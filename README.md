@@ -99,11 +99,25 @@ Verificat numeric cu `cad/assembly_check.py` (toate interferențele 0 mm³ în s
 
 Animație: `/how.html` · viewer: `/model.html` și `/model.html?asm=1`.
 
+### Editare în Fusion 360 (STEP)
+
+`stl/` sunt doar plase pentru print. Pentru Fusion se exportă STEP (solide BREP, editabile cu
+Direct Modeling): `bash scripts/cad.sh` scrie `step/<piesă>.step` (11 piese, coordonatele lor locale)
++ `step/flymic_assembly.step` (asamblarea armată, 14 componente cu nume și culori: piston z=26,
+platformă z=73, microfon z=78, arc pe fund, pinii și butoanele la locul lor). Aceleași fișiere sunt
+servite și în `public/step/`, plus arhiva `public/step/flymic-step.zip`:
+`http://192.168.0.192:8901/step/flymic-step.zip`.
+
+În Fusion: **Insert → Insert from my computer** (sau deschide fișierul) — fiecare piesă devine
+component separat; nu există istoric de feature-uri (nu e parametrizat ca în CadQuery), dar se
+editează direct (Push/Pull, găuri, mutări). Pentru schimbări dimensionale mari, editează parametrii
+din `cad/flymic.py` și re-exportă.
+
 
 ## Structură
 
 - `server/` — Express: `/api/catalog`, `/api/preview/:id`, `/api/art/:id`; `pool.mjs`, `preview.mjs`, `playlist.mjs`, `libraryxml.mjs`
 - `public/` — SPA vanilla JS (`js/rules.mjs` = motorul de reguli, folosit și de teste), `model.html` (viewer three.js)
 - `scripts/` — `build-pool.mjs`, `import-playlist.mjs`, `import-library-xml.mjs`, `cad.sh`
-- `cad/` — `flymic.py` (CadQuery, modelul parametric), `assembly_check.py`; `stl/` — livrabilele de print
+- `cad/` — `flymic.py` (CadQuery, modelul parametric), `assembly_check.py`; `stl/` — livrabilele de print; `step/` — STEP pentru Fusion (piese + asamblare)
 - `data/` — pool.json, playlist.json, cache previews/art
