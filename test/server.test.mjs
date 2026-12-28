@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server/app.mjs';
@@ -169,6 +169,66 @@ test('artist-art: nume de colaborare („X x Y") cade pe primul artist', async (
       assert.equal(r.status, 200);
       assert.equal(r.headers.get('content-type'), 'image/jpeg');
       assert.equal(calls.filter((u) => u.startsWith('https://api.deezer.com')).length, 2);
+    });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('artist-art: eroarea Deezer (cotă) nu scrie cache negativ, se reia după', async () => {
+  const realFetch = globalThis.fetch;
+  let mode = 'quota';
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  const json = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.startsWith('https://api.deezer.com/search/artist')) {
+      if (mode === 'quota') return json({ error: { type: 'Quota limit exceeded', message: 'Quota limit exceeded', code: 4 } });
+      return json({ data: [{ id: 9, name: 'Nina', picture_medium: 'https://cdn-images.dzcdn.net/images/artist/x/250x250.jpg' }] });
+    }
+    if (u.startsWith('https://cdn-images.dzcdn.net/')) return new Response(jpeg, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    return realFetch(url, opts);
+  };
+  try {
+    await withServer(async (base, dataDir) => {
+      const r1 = await fetch(`${base}/api/artist-art?name=Nina`);
+      assert.equal(r1.status, 502);
+      assert.equal(existsSync(path.join(dataDir, 'artist-art')), false);
+      mode = 'ok';
+      const r2 = await fetch(`${base}/api/artist-art?name=Nina`);
+      assert.equal(r2.status, 200);
+      assert.equal(r2.headers.get('content-type'), 'image/jpeg');
+    });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('artist-art: cache vechi fără .bin pozitiv nu blochează, nume cu doar punctuație → 400', async () => {
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.startsWith('https://api.deezer.com/search/artist')) {
+      calls++;
+      return new Response(JSON.stringify({ data: [{ id: 5, name: 'Zaz', picture_medium: 'https://cdn-images.dzcdn.net/images/artist/z/250x250.jpg' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (u.startsWith('https://cdn-images.dzcdn.net/')) return new Response(jpeg, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    return realFetch(url, opts);
+  };
+  try {
+    await withServer(async (base, dataDir) => {
+      assert.equal((await fetch(`${base}/api/artist-art?name=..`)).status, 400);
+      assert.equal((await fetch(`${base}/api/artist-art?name=??`)).status, 400);
+      const r = await fetch(`${base}/api/artist-art?name=Zaz`);
+      assert.equal(r.status, 200);
+      // meta pozitiv fără .bin (ex. .bin șters) → se re-descarcă, nu 404 permanent
+      const dir = path.join(dataDir, 'artist-art');
+      for (const f of readdirSync(dir)) if (f.endsWith('.bin')) unlinkSync(path.join(dir, f));
+      const r2 = await fetch(`${base}/api/artist-art?name=Zaz`);
+      assert.equal(r2.status, 200);
+      assert.equal(calls, 2);
     });
   } finally {
     globalThis.fetch = realFetch;

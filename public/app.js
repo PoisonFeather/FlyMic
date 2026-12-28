@@ -16,8 +16,33 @@ let filters = { artists: '', decades: [], genres: [] };
 try { const f = JSON.parse(localStorage.getItem(FILTER_KEY)); if (f && typeof f === 'object') filters = { artists: f.artists || '', decades: f.decades || [], genres: f.genres || [] }; } catch {}
 let lobby = { code: null, players: [], timer: null };
 function saveFilters() { try { localStorage.setItem(FILTER_KEY, JSON.stringify(filters)); } catch {} }
+// CSV cu ghilimele: „Blood, Sweat & Tears" rămâne un singur token (virgula din nume nu sparge filtrul)
+function splitArtistCsv(raw) {
+  const out = [];
+  let cur = '';
+  let quoted = false;
+  const s = String(raw ?? '');
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (s[i + 1] === '"') { cur += '"'; i++; } else quoted = false;
+      } else cur += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+function joinArtistCsv(tokens) {
+  return tokens
+    .filter(Boolean)
+    .map((t) => (/[",]/.test(t) ? `"${String(t).replace(/"/g, '""')}"` : t))
+    .join(', ');
+}
 function filterSongs(all, f) {
-  const artists = String(f.artists || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const artists = splitArtistCsv(f.artists).map((x) => x.trim().toLowerCase()).filter(Boolean);
   return all.filter((s) => {
     if (f.decades.length && !f.decades.includes(Math.floor(s.year / 10) * 10)) return false;
     if (f.genres.length && !f.genres.includes(s.genre || '')) return false;
@@ -50,7 +75,7 @@ function artistStats() {
 
 function artistQuery() {
   const raw = String(filters.artists || '');
-  const tokens = raw.split(',').map((t) => t.trim()).filter(Boolean);
+  const tokens = splitArtistCsv(raw).map((t) => t.trim()).filter(Boolean);
   const endsComma = /,\s*$/.test(raw);
   const partial = endsComma || !tokens.length ? '' : tokens[tokens.length - 1];
   return { tokens, partial };
@@ -62,49 +87,30 @@ function artistThumbHTML(a, extra = '') {
   return `<span class="a-thumb ${extra}"><span class="a-mono" aria-hidden="true">${esc(initials)}</span><img class="a-img" src="/api/artist-art?name=${encodeURIComponent(a.artist)}"${fb} alt="" loading="lazy" decoding="async"></span>`;
 }
 
-// artist cu virgulă în nume (ex. „Subcarpați, Marius Andrei Alexe, Traditional") nu încape într-un token
-// CSV → filtrul primește primul segment, iar chip-ul îl arată pe acela
-function artistToken(name) {
-  const s = String(name || '');
-  return (s.includes(',') ? s.split(',')[0] : s).trim();
-}
-
-function artistLookup(stats) {
-  const byLower = new Map(stats.map((a) => [a.artist.toLowerCase(), a]));
-  const byFirst = new Map();
-  for (const a of stats) {
-    if (!a.artist.includes(',')) continue;
-    const seg = artistToken(a.artist).toLowerCase();
-    if (seg.length >= 2 && !byFirst.has(seg) && !byLower.has(seg)) byFirst.set(seg, a);
-  }
-  return (t) => byLower.get(String(t).toLowerCase()) || byFirst.get(String(t).toLowerCase());
-}
-
 function artistHitsHTML() {
   const stats = artistStats();
-  const lookup = artistLookup(stats);
+  const byLower = new Map(stats.map((a) => [a.artist.toLowerCase(), a]));
   const { tokens, partial } = artistQuery();
-  const chips = tokens.filter((t) => lookup(t));
+  const chips = tokens.filter((t) => byLower.has(t.toLowerCase()));
   const selSet = new Set(chips.map((t) => t.toLowerCase()));
   const chipsHTML = chips.length
     ? `<div class="artist-sel">${chips.map((t) => {
-        const a = lookup(t);
-        return `<button type="button" class="a-pick" data-art-rm="${esc(t)}" aria-label="Scoate ${esc(t)} din filtru">${artistThumbHTML(a, 'sm')}<span class="a-name">${esc(t)}</span><span class="a-x" aria-hidden="true">×</span></button>`;
+        const a = byLower.get(t.toLowerCase());
+        return `<button type="button" class="a-pick" data-art-rm="${esc(a.artist)}" aria-label="Scoate ${esc(a.artist)} din filtru" title="${esc(a.artist)}">${artistThumbHTML(a, 'sm')}<span class="a-name">${esc(t)}</span><span class="a-x" aria-hidden="true">×</span></button>`;
       }).join('')}</div>`
     : '';
   // doar artiștii care mai au piese după filtrele de deceniu/gen
   const allowed = new Set(filterSongs(allSongs, { ...filters, artists: '' }).map((s) => s.artist));
   const q = normName(partial);
-  const qActive = Boolean(q) && !lookup(partial);
-  let cand = stats.filter((a) => allowed.has(a.artist)
-    && !selSet.has(a.artist.toLowerCase()) && !selSet.has(artistToken(a.artist).toLowerCase()));
+  const qActive = Boolean(q) && !byLower.has(partial.toLowerCase());
+  let cand = stats.filter((a) => allowed.has(a.artist) && !selSet.has(a.artist.toLowerCase()));
   if (qActive) {
     cand = cand.filter((a) => normName(a.artist).includes(q));
     cand.sort((a, b) => Number(normName(b.artist).startsWith(q)) - Number(normName(a.artist).startsWith(q)));
   }
   const hits = cand.slice(0, 12);
   const hitsHTML = hits.length
-    ? `<div class="artist-hits">${hits.map((a) => { const tok = artistToken(a.artist); return `<button type="button" class="a-hit" data-art-add="${esc(tok)}">${artistThumbHTML(a)}<span class="a-name">${esc(a.artist)}</span><span class="a-count">${a.count} ${a.count === 1 ? 'piesă' : 'piese'}</span></button>`; }).join('')}</div>`
+    ? `<div class="artist-hits">${hits.map((a) => `<button type="button" class="a-hit" data-art-add="${esc(a.artist)}">${artistThumbHTML(a)}<span class="a-name">${esc(a.artist)}</span><span class="a-count">${a.count} ${a.count === 1 ? 'piesă' : 'piese'}</span></button>`).join('')}</div>`
     : `<p class="small muted">Niciun artist găsit${qActive ? ` pentru „${esc(partial)}”` : ''} în filtrul curent.</p>`;
   const title = qActive
     ? `Artiști pentru „${esc(partial)}”`
@@ -114,7 +120,11 @@ function artistHitsHTML() {
 
 function renderArtistHits() {
   const el = $('#fArtHits');
-  if (el) el.innerHTML = artistHitsHTML();
+  if (!el) return;
+  const sl = el.querySelector('.artist-hits')?.scrollLeft || 0;
+  el.innerHTML = artistHitsHTML();
+  const h = el.querySelector('.artist-hits');
+  if (h && sl) h.scrollLeft = sl;
 }
 
 function updateFilterCount() {
@@ -134,24 +144,18 @@ function syncArtistInput() {
 function addArtist(name) {
   const stats = artistStats();
   const { tokens, partial } = artistQuery();
-  const name_lc = name.toLowerCase();
-  const exact = (t) => stats.some((a) => {
-    const al = a.artist.toLowerCase();
-    return al === t.toLowerCase() || artistToken(a.artist).toLowerCase() === t.toLowerCase();
-  });
-  if (stats.some((a) => artistToken(a.artist).toLowerCase() === name_lc)) {
-    // numele are virgulă: tokenul e primul segment, deci nu se poate adăuga de două ori
-    if (tokens.some((t) => t.toLowerCase() === name_lc || artistToken(t).toLowerCase() === name_lc)) return;
-  }
+  const low = name.toLowerCase();
+  if (tokens.some((t) => t.toLowerCase() === low)) return;
+  const exact = (t) => stats.some((a) => a.artist.toLowerCase() === t.toLowerCase());
   const next = partial && !exact(partial) ? [...tokens.slice(0, -1), name] : [...tokens, name];
-  filters.artists = next.join(', ');
+  filters.artists = joinArtistCsv(next);
   syncArtistInput();
 }
 
 function removeArtist(name) {
   const { tokens } = artistQuery();
   const low = name.toLowerCase();
-  filters.artists = tokens.filter((t) => t.toLowerCase() !== low).join(', ');
+  filters.artists = joinArtistCsv(tokens.filter((t) => t.toLowerCase() !== low));
   syncArtistInput();
 }
 

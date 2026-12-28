@@ -453,7 +453,7 @@ dialog.help form { margin: 0; }
 .a-pick .a-thumb { width: 34px; height: 34px; border: 1px solid rgba(251, 244, 230, .35); }
 .a-pick .a-mono { font-size: 13px; color: var(--accent-ink); }
 .a-pick .a-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.a-pick .a-x { font-size: 20px; line-height: 1; font-weight: 400; opacity: .8; margin-left: 2px; }
+.a-pick .a-x { font-size: 24px; line-height: 1; font-weight: 400; opacity: .85; margin-left: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
