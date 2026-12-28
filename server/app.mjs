@@ -268,10 +268,10 @@ export function createApp({ dataDir, songs, previewService }) {
     if (Date.now() - r.at > ROOM_TTL) { rooms.delete(k); return null; }
     return r;
   };
-  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, state: r.state ?? null, answers: (r.answers ?? []).slice(-5) });
+  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, state: r.state ?? null, answers: (r.answers ?? []).slice(-5) });
   app.post('/api/room', (req, res) => {
     const code = mkCode();
-    rooms.set(code, { at: Date.now(), players: [], started: false, teams: null, teamNames: null, state: null, answers: [] });
+    rooms.set(code, { at: Date.now(), players: [], started: false, teams: null, teamNames: null, score: null, state: null, answers: [] });
     res.json({ code });
   });
   app.get('/api/room/:code', (req, res) => {
@@ -294,6 +294,19 @@ export function createApp({ dataDir, songs, previewService }) {
     r.teams = Array.isArray(req.body?.teams) ? req.body.teams : null;
     r.teamNames = Array.isArray(req.body?.names) ? req.body.names.slice(0, 4).map((x) => String(x)) : null;
     r.started = Boolean(r.teams?.length);
+    res.json({ ok: true, ...roomView(r) });
+  });
+
+  // scorul (cardurile fiecărei echipe) — afișat pe telefoane
+  app.post('/api/room/:code/score', (req, res) => {
+    const r = getRoom(req.params.code);
+    if (!r) return res.status(404).json({ error: 'camera nu exista' });
+    const b = req.body ?? {};
+    r.score = {
+      names: Array.isArray(b.names) ? b.names.slice(0, 4).map((x) => String(x)) : [],
+      cards: Array.isArray(b.cards) ? b.cards.slice(0, 4).map((x) => Number(x) || 0) : [],
+      win: Number(b.win) || 8,
+    };
     res.json({ ok: true, ...roomView(r) });
   });
 

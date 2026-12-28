@@ -588,6 +588,7 @@ function waitJoin(code, name) {
       <p class="tagline">Salut, <b>${esc(name)}</b>! Ești în cameră <b>${esc(code)}</b>.</p>
     </header>
     <p class="center muted" id="jTeam">Așteaptă să înceapă jocul…</p>
+    <p class="score-line" id="jScore"></p>
     <div id="jAsk"></div>`;
   const tick = async () => {
     try {
@@ -601,6 +602,10 @@ function waitJoin(code, name) {
         if (jt) jt.innerHTML = my >= 0
           ? `Ești în <b>${esc(tn)}</b>: ${esc((d.teams[my] || []).join(', '))}`
           : 'Jocul a început!';
+        const sc = $('#jScore');
+        if (sc && d.score && Array.isArray(d.score.cards) && d.score.cards.length) {
+          sc.innerHTML = 'Scor: ' + d.score.cards.map((c, i) => `<b>${esc((d.score.names && d.score.names[i]) || `Echipa ${i + 1}`)}</b> ${c}/${d.score.win}`).join(' · ');
+        }
         const ask = $('#jAsk');
         if (ask) {
           if (d.state && (d.state.phase === 'challenge' || d.state.phase === 'place')) {
@@ -1014,6 +1019,15 @@ function clearRoomState() {
   roomStateAt = 0;
   fetch(`/api/room/${lobby.code}/state`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clear: true }) }).catch(() => {});
 }
+let lastScoreSent = '';
+function pushRoomScore() {
+  if (!lobby.code || !game || !Array.isArray(game.timelines)) return;
+  const payload = { names: game.names, cards: game.timelines.map((t) => t.length), win: R.WIN_CARDS };
+  const key = JSON.stringify(payload);
+  if (key === lastScoreSent) return;
+  lastScoreSent = key;
+  fetch(`/api/room/${lobby.code}/score`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) }).catch(() => { lastScoreSent = ''; });
+}
 function roomPollStart() {
   stopRoomAnswerPoll();
   roomAnswerTimer = setInterval(async () => {
@@ -1242,6 +1256,7 @@ function renderWon() {
 
 function render() {
   if (!game || game.phase !== 'challenge') clearRoomState();
+  pushRoomScore();
   restartArm = 0;
   if (!game) return renderSetup();
   switch (game.phase) {

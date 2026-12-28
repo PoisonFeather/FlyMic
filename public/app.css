@@ -475,3 +475,7 @@ dialog.help form { margin: 0; }
 .qr { display: flex; justify-content: center; margin: 10px 0 4px; }
 .qr svg { width: 210px; height: 210px; max-width: 60vw; max-height: 60vw; background: #fff; border-radius: 14px;
   padding: 8px; border: 1px solid var(--edge); box-shadow: var(--shadow-sm); }
+
+/* scorul afișat pe telefoanele jucătorilor */
+.score-line { text-align: center; font-size: 15px; color: var(--muted); margin: 4px 0 8px; }
+.score-line b { color: var(--text); }
