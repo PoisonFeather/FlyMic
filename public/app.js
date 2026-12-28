@@ -417,7 +417,9 @@ function doLaunch() {
   render();
   const wheel = $('#wheel');
   const lbl = wheel ? wheel.querySelector('.lbl') : null;
-  let i = 0;
+  const next = R.launch(game);              // culoarea se trage ACUM, roata doar se oprește pe ea
+  const tIdx = Math.max(0, R.COLOURS.indexOf(next.colour));
+  let i = Math.floor(Math.random() * R.COLOURS.length);
   spinTimer = setInterval(() => {
     i = (i + 1) % R.COLOURS.length;
     if (wheel) wheel.className = `wheel bg-${R.COLOURS[i]}`;
@@ -428,7 +430,9 @@ function doLaunch() {
     spinTimer = null;
     spinning = false;
     if (!game || game.phase !== 'listening') return; // între timp s-a sărit piesa
-    game = R.launch(game);
+    if (wheel) wheel.className = `wheel bg-${R.COLOURS[tIdx]}`;
+    if (lbl) lbl.textContent = LABELS[R.COLOURS[tIdx]];
+    game = next;
     save();
     render();
   }, 2000);
@@ -807,6 +811,8 @@ function renderChallenge() {
     </div>
     <button class="btn btn-ghost btn-answer" id="showAnswer" aria-expanded="false" aria-controls="answerBox">Arată răspunsul</button>
     <div class="answer-box" id="answerBox" role="status" aria-live="polite" hidden></div>
+    <button class="btn btn-ghost" id="hintBtn">Indiciu: poza artistului</button>
+    <div class="hint-art" id="hintArt" hidden><img id="hintImg" alt="" decoding="async"></div>
     ${game.colour === 'yellow' ? `<button class="btn" id="pause">Pauză muzică</button>` : ''}
     ${answerUIHTML()}
     ${restartHTML()}`;
@@ -838,6 +844,27 @@ function renderChallenge() {
       showAns.setAttribute('aria-expanded', 'true');
       ansBox.innerHTML = `<p class="answer-label">${esc(label)}</p><p class="answer-text">${esc(value)}</p>`;
       ansBox.hidden = false;
+    };
+  }
+  const hintBtn = $('#hintBtn');
+  const hintBox = $('#hintArt');
+  const hintImg = $('#hintImg');
+  if (hintBtn && hintBox && hintImg) {
+    const song = songOf(game.current);
+    const B = [18, 11, 5, 0];
+    let lvl = 0;
+    hintImg.dataset.fb = song && song.art ? `/api/art/${encodeURIComponent(song.art)}` : '';
+    hintImg.onerror = () => {
+      if (hintImg.dataset.fb && hintImg.src.indexOf(hintImg.dataset.fb) < 0) { hintImg.src = hintImg.dataset.fb; return; }
+      hintBtn.hidden = true;
+      hintBox.hidden = true;
+    };
+    hintBtn.onclick = () => {
+      if (!hintImg.getAttribute('src')) hintImg.src = `/api/artist-art?name=${encodeURIComponent(song.artist)}`;
+      lvl = Math.min(B.length, lvl + 1);
+      hintBox.hidden = false;
+      hintImg.style.filter = `blur(${B[lvl - 1]}px)`;
+      hintBtn.textContent = lvl < B.length ? 'Mai puțin blur' : 'Indiciu: poza artistului';
     };
   }
   wireAnswer();

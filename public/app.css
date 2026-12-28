@@ -465,3 +465,8 @@ dialog.help form { margin: 0; }
 .answer-in .inp { flex: 1 1 0; width: auto; min-width: 0; font-size: 18px; margin: 0; }
 .answer-in .btn { flex: 0 0 auto; width: auto; margin: 0; padding: 14px 22px; }
 #no { margin-top: 6px; }
+
+/* indiciu: poza artistului, blurată progresiv */
+.hint-art { display: flex; justify-content: center; margin: 2px 0 8px; }
+.hint-art img { width: 200px; height: 200px; object-fit: cover; border-radius: 22px; border: 1px solid var(--edge);
+  background: var(--card2); filter: blur(18px); transition: filter .3s ease; }
