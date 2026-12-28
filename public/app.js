@@ -547,7 +547,7 @@ function renderPhoneBuzz(code, name, d) {
       try {
         const r = await fetch(`/api/room/${code}/buzz`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
         const res = await r.json();
-        if (res.won) box.innerHTML = '<p class="center"><b>Ai prins microfonul!</b> 🎤 Uită-te la gazdă.</p>';
+        if (res.won) box.innerHTML = '<p class="center"><b>Ai prins microfonul!</b> 🎤</p>';
         else if (msg) msg.textContent = r.status === 409 ? (res.error || 'prea devreme') : 'Prea târziu — a prins altcineva.';
       } catch { if (msg) msg.textContent = 'Nu am putut trimite.'; }
     };
@@ -556,14 +556,14 @@ function renderPhoneBuzz(code, name, d) {
         const r = await fetch(`/api/room/${code}/dunno`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
         const res = await r.json();
         const msg = $('#dMsg');
-        if (msg) msg.textContent = res.all ? 'Nimeni nu știe → se sare piesa.' : 'Am notat. Dacă toți nu știu, se sare piesa.';
+        if (msg) msg.textContent = res.all ? 'Nimeni nu știe — urmează piesa următoare.' : 'Am notat.';
       } catch {}
     };
   };
   const showCount = (ms) => {
     if (phoneAskKey !== key) return;
     if (ms <= 0) { beep(990, 0.3); drawReady(); return; }
-    box.innerHTML = `<p class="countdown"><b>${Math.ceil(ms / 1000)}</b></p><p class="center muted">Pregătește-te…</p>`;
+    box.innerHTML = `<p class="countdown"><b>${Math.ceil(ms / 1000)}</b></p><p class="center muted">Microfonul se deblochează…</p>`;
     beep(440, 0.08);
     setTimeout(() => showCount(ms - 1000), 1000);
   };
@@ -618,7 +618,7 @@ function renderPhoneListening(name, d) {
   const key = `listen|${d.state.songId}|${d.state.at}`;
   if (key === phoneAskKey) return;
   phoneAskKey = key;
-  box.innerHTML = `<div class="phone-info">🎧 <b>Ascultă piesa</b><p class="small muted">Cine o recunoaște o oprește cu microfonul de pe telefonul lui. Pregătește-te…</p></div>`;
+  box.innerHTML = `<div class="phone-info">🎧 <b>Ascultă piesa</b><p class="small muted">Cine o recunoaște apasă pe microfonul din app.</p></div>`;
 }
 function renderPhoneRevealed(code, name, d) {
   const box = $('#jAsk');
@@ -765,7 +765,7 @@ function waitJoin(code, name) {
                     const r = await fetch(`/api/room/${code}/dunno`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
                     const res = await r.json();
                     const m = $('#dMsg');
-                    if (m) m.textContent = res.all ? 'Nimeni nu știe → se sare piesa.' : 'Am notat.';
+                    if (m) m.textContent = res.all ? 'Nimeni nu știe — urmează piesa următoare.' : 'Am notat.';
                   } catch {}
                 };
               }
@@ -1076,7 +1076,7 @@ function renderListening() {
       <button class="btn btn-big" id="playBtn">${SVG.play} Ascultă piesa</button>
     </div>
     ${spinning ? `<div class="wheel bg-pink" id="wheel"><div class="record"><span class="lbl">ROZ</span></div></div>` : autoPilot() ? `<p class="center muted" id="autoWait">🎡 Se lansează automat…</p>` : `<button class="btn btn-primary btn-big" id="launch">${SVG.mic} Am recunoscut — LANSAT!</button>`}
-    ${spinning || autoPilot() ? '' : `<button class="btn btn-ghost" id="skip">Nimeni nu apasă → piesa următoare</button>`}
+    ${spinning || autoPilot() ? '' : `<button class="btn btn-ghost" id="skip">Nimeni nu recunoaște — piesa următoare</button>`}
     ${restartHTML()}`;
 
   // după reload în mijlocul rundei, audio nu are src: îl pregătim pentru butonul „Ascultă piesa”
@@ -1113,7 +1113,7 @@ function renderCatch() {
     ${buzzMode && lobby.code && lobby.teams && hostName && myTeamIndex() >= 0 ? `<button class="btn btn-primary btn-big" id="hostBuzz">🎤 Prinde microfonul (${esc(hostName)})</button>` : ''}
     ${buzzMode && lobby.code && lobby.teams ? `<p class="small muted center" id="dunnoLine">🤷 Nu știu piesa: 0/${(lobby.teams || []).flat().length}</p><button class="btn btn-ghost" id="hostDunno">🤷 Nu știu piesa</button><p class="small muted center" id="hostBuzzMsg"></p>` : ''}
     ${buttons}
-    <button class="btn btn-ghost" id="miss">A căzut microfonul — reia lansarea</button>
+    <button class="btn btn-ghost" id="miss">Microfonul a căzut — reia lansarea</button>
     ${restartHTML()}`;
   $$('[data-team]').forEach((b) => {
     b.onclick = () => {
@@ -1127,7 +1127,7 @@ function renderCatch() {
   if (hd) hd.onclick = async () => {
     if (!hostName) return;
     try { await fetch(`/api/room/${lobby.code}/dunno`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: hostName }) }); } catch {}
-    const m = $('#hostBuzzMsg'); if (m) m.textContent = 'Am notat „nu știu". Dacă toți nu știu, se sare piesa.';
+    const m = $('#hostBuzzMsg'); if (m) m.textContent = 'Am notat.';
   };
   const hb = $('#hostBuzz');
   if (hb) hb.onclick = async () => {
@@ -1281,7 +1281,7 @@ function roomPollStart() {
       }
       if (d.dunnoAll) {
         clearRoomState();
-        skipToNext('Nimeni nu știe piesa — trecem la următoarea');
+        skipToNext('Nimeni nu știe piesa — urmează piesa următoare');
         return;
       }
       if (game.phase === 'catch') {
