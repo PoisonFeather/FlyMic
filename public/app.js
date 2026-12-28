@@ -354,6 +354,21 @@ if (helpDlg) {
 
 // ---------- actions ----------
 function startGame() {
+  if (lobby.code) {
+    // oricum ar porni jocul, telefoanele trebuie anunțate: trimite echipele (formate din lobby sau acum)
+    if (!lobby.teams) {
+      const names = lobby.players.slice();
+      for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
+      const n = Math.max(2, Math.min(4, tempCount));
+      lobby.teams = Array.from({ length: n }, () => []);
+      names.forEach((nm, i) => lobby.teams[i % n].push(nm));
+    }
+    const teams = lobby.teams;
+    fetch(`/api/room/${lobby.code}/teams`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ teams, names: tempNames.slice(0, tempCount) }),
+    }).catch(() => {});
+  }
   songs = filterSongs(allSongs, filters);
   if (songs.length < 15) {
     flash = `Filtrul lasă doar ${songs.length} piese — slăbește filtrul (minim 15).`;
@@ -513,7 +528,7 @@ function waitJoin(code, name) {
       if (d.teams) {
         const my = d.teams.findIndex((t) => t.some((n) => n.toLowerCase() === name.toLowerCase()));
         $('#jTeam').innerHTML = my >= 0
-          ? `Ești în <b>${esc((d.teams[my][0] || `Echipa ${my + 1}`))}</b> (echipa ${my + 1}): ${esc(d.teams[my].join(', '))}<br>Jocul a început — distracție!`
+          ? `Ești în <b>${esc((d.teamNames && d.teamNames[my]) || d.teams[my][0] || `Echipa ${my + 1}`)}</b>: ${esc(d.teams[my].join(', '))}<br>Jocul a început — distracție!`
           : 'Jocul a început!';
         clearInterval(joinTimer);
       }
@@ -557,7 +572,7 @@ function wireLobby() {
     try {
       const r = await fetch('/api/room', { method: 'POST' });
       const d = await r.json();
-      lobby = { code: d.code, players: [], timer: null };
+      lobby = { code: d.code, players: [], timer: null, teams: null };
       renderSetup();
       lobby.timer = setInterval(async () => {
         try {
@@ -584,8 +599,9 @@ function wireLobby() {
     names.forEach((nm, i) => teams[i % n].push(nm));
     tempNames = teams.map((t, i) => t[0] || `Echipa ${i + 1}`);
     tempCount = n;
+    lobby.teams = teams;
     saveSetup();
-    try { await fetch(`/api/room/${lobby.code}/teams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ teams }) }); } catch {}
+    try { await fetch(`/api/room/${lobby.code}/teams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ teams, names: tempNames }) }); } catch {}
     flash = `Echipe: ${teams.map((t, i) => `${tempNames[i]} (${t.join(', ')})`).join(' · ')}`;
     renderSetup();
   };
