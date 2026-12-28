@@ -269,10 +269,10 @@ const ROOM_TTL = 4 * 3600 * 1000;
     if (Date.now() - r.at > ROOM_TTL) { rooms.delete(k); return null; }
     return r;
   };
-  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, buzz: r.buzz ?? null, buzzIn: r.state?.phase === 'catch' ? Math.max(0, (r.state.at + BUZZ_DELAY) - Date.now()) : 0, state: r.state ?? null, answers: (r.answers ?? []).slice(-5) });
+  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, buzz: r.buzz ?? null, dunno: r.dunno ?? [], dunnoAll: (r.teams ?? []).flat().length > 0 && (r.teams ?? []).flat().every((n) => (r.dunno ?? []).some((d) => String(d).toLowerCase() === String(n).toLowerCase())), buzzIn: r.state?.phase === 'catch' ? Math.max(0, (r.state.at + BUZZ_DELAY) - Date.now()) : 0, state: r.state ?? null, answers: (r.answers ?? []).slice(-5) });
   app.post('/api/room', (req, res) => {
     const code = mkCode();
-    rooms.set(code, { at: Date.now(), players: [], started: false, teams: null, teamNames: null, score: null, buzz: null, state: null, answers: [] });
+    rooms.set(code, { at: Date.now(), players: [], started: false, teams: null, teamNames: null, score: null, buzz: null, dunno: [], state: null, answers: [] });
     res.json({ code });
   });
   app.get('/api/room/:code', (req, res) => {
@@ -296,6 +296,18 @@ const ROOM_TTL = 4 * 3600 * 1000;
     r.teamNames = Array.isArray(req.body?.names) ? req.body.names.slice(0, 4).map((x) => String(x)) : null;
     r.started = Boolean(r.teams?.length);
     res.json({ ok: true, ...roomView(r) });
+  });
+
+  // „nu știu piesa" de pe telefoane: dacă toți jucătorii au zis nu știu → se sare piesa
+  app.post('/api/room/:code/dunno', (req, res) => {
+    const r = getRoom(req.params.code);
+    if (!r) return res.status(404).json({ error: 'camera nu exista' });
+    const name = String(req.body?.name || '').trim();
+    const known = (r.teams ?? []).flat().some((n) => String(n).toLowerCase() === name.toLowerCase());
+    if (!known) return res.status(403).json({ error: 'nu ești în joc' });
+    if (!(r.dunno ?? []).some((d) => String(d).toLowerCase() === name.toLowerCase())) r.dunno = [...(r.dunno ?? []), name];
+    const view = roomView(r);
+    res.json({ all: view.dunnoAll, ...view });
   });
 
   // buzz: prima echipă care apasă pe microfon din telefon câștigă microfonul
@@ -329,6 +341,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
     if (!r) return res.status(404).json({ error: 'camera nu exista' });
     const b = req.body ?? {};
     r.buzz = null;
+    r.dunno = [];
     if (b.clear) { r.state = null; r.answers = []; return res.json({ ok: true, ...roomView(r) }); }
     r.state = {
       phase: String(b.phase || ''),

@@ -70,6 +70,7 @@ TRAVEL = 22.0
 # filetul nou, din Fusion: ≈ M12×1.75 (creastă Ø11.55, miez Ø9.84), 11 mm / ~6 spire
 THREAD_Z0, THREAD_LEN, THREAD_R, THREAD_D, THREAD_PITCH = 36.0, 11.0, 4.65, 1.06, 1.75
 BOSS_LEN = 10.0                     # butucul filetat al platformei (Ø24)
+PLAT_FILLET = 2.0                   # filet R2 la îmbinarea butuc ↔ disc (din Fusion)
 PLAT_OFFSET = THREAD_Z0 + BOSS_LEN  # 46 → platforma armată 72..77
 PISTON_TOTAL = PLATE_T + STEM_LEN + THREAD_LEN   # 47
 MIC_ARMED_Z = PISTON_ARMED_Z + PLAT_OFFSET + PLAT_T   # 77: microfonul stă pe platformă
@@ -159,6 +160,36 @@ def revolve_xz(pts, arcs=None):
     return wp.close().revolve(360, (0, 0, 0), (0, 1, 0)).val()
 
 
+def _fillet_d(h: float, R: float) -> float:
+    """Lățimea filetului (rază R) la înălțimea h deasupra planului: δ(h) = R − √(R² − (R−h)²)."""
+    return R - math.sqrt(max(0.0, R * R - (R - h) ** 2))
+
+
+def _fillet_heights(R: float, n: int = 14) -> list[float]:
+    """Înălțimile secțiunilor pentru filet: mai dese lângă plan (δ crește nemărginit la h→0)."""
+    return [R * (i / n) ** 2 for i in range(n + 1)]
+
+
+def _post_fillet(poly: list[tuple[float, float]], root_z: float, R: float, sign: int = -1) -> cq.Shape:
+    """Filet (rază R) la rădăcina unui stâlp poligonal: loft între contururile dilatate cu δ(h).
+    `sign=-1` = filet sub plan (stâlpi care atârnă din capac), `+1` = deasupra (stâlpi pe podea).
+    Include și miezul stâlpului (se fuzionează în corp)."""
+    wires = []
+    for h in _fillet_heights(R):
+        d = _fillet_d(h, R)
+        wp = cq.Workplane("XY").workplane(offset=root_z + sign * h).polyline(poly).close()
+        wires.append(wp.offset2D(d).val() if d > 1e-6 else wp.val())
+    return cq.Solid.makeLoft(wires, ruled=True)
+
+
+def _stud_fillet(cx: float, cy: float, r0: float, root_z: float, R: float, sign: int = -1) -> cq.Shape:
+    """Filet (rază R) la rădăcina unui știft cilindric de rază r0 (include miezul știftului)."""
+    wires = []
+    for h in _fillet_heights(R):
+        wires.append(cq.Wire.makeCircle(r0 + _fillet_d(h, R), cq.Vector(cx, cy, root_z + sign * h), cq.Vector(0, 0, 1)))
+    return cq.Solid.makeLoft(wires, ruled=True)
+
+
 # ---------------------------------------------------------------- base
 def base() -> cq.Shape:
     body = rrect(PUCK_W, PUCK_D, PUCK_R, 0.0, PUCK_H)
@@ -170,10 +201,7 @@ def base() -> cq.Shape:
     for sx in (-80.0, 80.0):
         for sy in (-40.0, 40.0):
             body = body.fuse(cyl(POST_R, PUCK_H - FLOOR, base=(sx, sy, FLOOR)))
-    sel = [cq.selectors.BoxSelector((sx - POST_R - 1, sy - POST_R - 1, FLOOR - 0.6),
-                                    (sx + POST_R + 1, sy + POST_R + 1, FLOOR + 0.6))
-           for sx in (-80.0, 80.0) for sy in (-40.0, 40.0)]
-    body = cq.Workplane(obj=body).edges(sel[0] + sel[1] + sel[2] + sel[3]).fillet(POST_FILLET).val()
+            body = body.fuse(_stud_fillet(sx, sy, POST_R, FLOOR, POST_FILLET, sign=+1))
     for sx in (-80.0, 80.0):
         for sy in (-40.0, 40.0):
             body = body.cut(cyl(1.5, 14, base=(sx, sy, PUCK_H - 12)))
@@ -203,12 +231,11 @@ def lid() -> cq.Shape:
         body = body.fuse(cyl(4.0, 10.0, base=(0, sy * 42.0, LID_Z0 - 10.0)))             # tjă Ø8
         body = body.fuse(cyl(1.75, 16.0, base=(-8, sy * 42.0, LID_Z0 - 10.0), direction=(1, 0, 0)))  # pin Ø3.5 pe X
     # filete la rădăcina stâlpilor zăvorului (R5) și a cârligelor (R7.5) — din Fusion
-    sel_sear = [cq.selectors.BoxSelector((px - 4, cy - 3.2, LID_Z0 - 0.6), (px + 4, cy + 3.2, LID_Z0 + 0.6))
-                for cy in (SEAR_Y1 + 2.5, SEAR_Y0 - 2.5)]
-    body = cq.Workplane(obj=body).edges(sel_sear[0] + sel_sear[1]).fillet(SEAR_POST_FILLET).val()
-    sel_hook = [cq.selectors.BoxSelector((-5, sy * 42.0 - 5, LID_Z0 - 0.6), (5, sy * 42.0 + 5, LID_Z0 + 0.6))
-                for sy in (-1, 1)]
-    body = cq.Workplane(obj=body).edges(sel_hook[0] + sel_hook[1]).fillet(HOOK_FILLET).val()
+    for cy0, cy1 in ((SEAR_Y1, SEAR_Y1 + 5), (SEAR_Y0 - 5, SEAR_Y0)):
+        body = body.fuse(_post_fillet([(px - 3, cy0), (px + 3, cy0), (px + 3, cy1), (px - 3, cy1)],
+                                      LID_Z0, SEAR_POST_FILLET))
+    for sy in (-1, 1):
+        body = body.fuse(_stud_fillet(0.0, sy * 42.0, 4.0, LID_Z0, HOOK_FILLET))
     # găurile pinilor
     body = body.cut(cyl(SEAR_PIN_R + 0.1, 24, base=(px, -12, pz), direction=(0, 1, 0)))
     for (qx, sgn) in ((LEV_PIVOT_L[0], 1), (LEV_PIVOT_R[0], -1)):
@@ -254,10 +281,11 @@ def piston() -> cq.Shape:
     body = body.fuse(cyl(STEM_R, STEM_LEN + 1, base=(0, 0, PLATE_T - 1)))
     body = body.fuse(_ring_fillet(STEM_R, PLATE_T, STEM_FILLET))          # filet R2 la rădăcina tije
     body = cq.Workplane(obj=body).faces(">Z").edges().chamfer(0.8).val()
-    # tija filetată (≈ M12×1.75) pe ultimii 11 mm — platforma se înșurubează aici
-    body = body.cut(cyl(STEM_R + 1.0, THREAD_LEN + 2, base=(0, 0, THREAD_Z0 - 1)))
-    body = body.fuse(cyl(THREAD_R - 0.3, THREAD_LEN + THREAD_PITCH, base=(0, 0, THREAD_Z0 - THREAD_PITCH)))
-    body = body.fuse(_spiral(THREAD_D - 0.2, THREAD_R + 0.7, THREAD_Z0 - THREAD_PITCH, THREAD_Z0 + THREAD_LEN))
+    # tija filetată (≈ M12×1.75) pe 11 mm — platforma se înșurubează aici
+    body = body.cut(cyl(STEM_R + 1.0, THREAD_LEN + 2, base=(0, 0, THREAD_Z0)))
+    body = body.fuse(cyl(THREAD_R - 0.3, THREAD_LEN, base=(0, 0, THREAD_Z0)))
+    body = body.fuse(_spiral(THREAD_D - 0.2, THREAD_R + 0.7, THREAD_Z0, THREAD_Z0 + THREAD_LEN))
+    body = body.cut(box(-15, 15, -15, 15, THREAD_Z0 + THREAD_LEN, THREAD_Z0 + THREAD_LEN + 4))   # vârf plat la 47
     # canal pe dedesubt pentru banda elastică (9 mm lat, 2.5 mm adânc, pe Y, peste tot diametrul)
     body = body.cut(box(-4.5, 4.5, -PLATE_R - 1, PLATE_R + 1, -1.0, 2.5))
     return body.clean()
@@ -267,6 +295,7 @@ def platform() -> cq.Shape:
     """Platforma Ø39 (se înșurubează pe tija filetată). Local: disc 0..5, butuc Ø24 -10..0."""
     body = cyl(PLAT_R, PLAT_T)
     body = body.fuse(cyl(12.0, BOSS_LEN, base=(0, 0, -BOSS_LEN)))
+    body = body.fuse(_stud_fillet(0.0, 0.0, 12.0, 0.0, PLAT_FILLET, sign=-1))    # filet R2 la butuc (Fusion)
     body = body.cut(cyl(THREAD_R + 0.48, BOSS_LEN + 2, base=(0, 0, -BOSS_LEN - 1)))
     body = body.cut(_spiral(THREAD_D + 0.4, THREAD_R + 0.7, -BOSS_LEN, 0.0))
     body = cq.Workplane(obj=body).faces(">Z").edges().chamfer(0.8).val()

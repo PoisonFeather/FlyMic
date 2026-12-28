@@ -367,13 +367,10 @@ if (helpDlg) {
 function startGame() {
   if (lobby.code) {
     // oricum ar porni jocul, telefoanele trebuie anunțate: trimite echipele (formate din lobby sau acum)
-    if (!lobby.teams && lobby.players.length >= 2) {
-      // fiecare jucător = echipa lui (numele jucătorului), maximum 4 echipe
-      lobby.teams = lobby.players.slice(0, 4).map((nm) => [nm]);
-    }
+    if (!lobby.teams && lobby.players.length >= 2) lobby.teams = makeTeams(lobby.players);
     if (lobby.teams) {
       tempCount = lobby.teams.length;
-      tempNames = lobby.teams.map((t, i) => t[0] || `Echipa ${i + 1}`);
+      tempNames = lobby.teams.map((t, i) => teamLabel(t) || `Echipa ${i + 1}`);
       saveSetup();
       fetch(`/api/room/${lobby.code}/teams`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
@@ -540,18 +537,27 @@ function renderPhoneBuzz(code, name, d) {
   if (key === phoneAskKey) return;
   phoneAskKey = key;
   const left = Math.max(0, Number(d.buzzIn) || 0);
+  const dunnoHtml = `<button class="btn btn-ghost" id="dunnoBtn">🤷 Nu știu piesa</button><p class="small muted center" id="dMsg"></p>`;
   const drawReady = () => {
     if (phoneAskKey !== key) return;
-    box.innerHTML = `<button class="btn btn-primary btn-big" id="buzzBtn">🎤 Prinde microfonul!</button><p class="small muted center" id="pMsg"></p>`;
+    box.innerHTML = `<button class="btn btn-primary btn-big" id="buzzBtn">🎤 Prinde microfonul!</button>${dunnoHtml}`;
     $('#buzzBtn').onclick = async () => {
       beep(880, 0.18);
-      const msg = $('#pMsg');
+      const msg = $('#dMsg');
       try {
         const r = await fetch(`/api/room/${code}/buzz`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
         const res = await r.json();
-        if (res.won) { box.innerHTML = '<p class="center"><b>Ai prins microfonul!</b> 🎤 Uită-te la gazdă.</p>'; }
+        if (res.won) box.innerHTML = '<p class="center"><b>Ai prins microfonul!</b> 🎤 Uită-te la gazdă.</p>';
         else if (msg) msg.textContent = r.status === 409 ? (res.error || 'prea devreme') : 'Prea târziu — a prins altcineva.';
       } catch { if (msg) msg.textContent = 'Nu am putut trimite.'; }
+    };
+    $('#dunnoBtn').onclick = async () => {
+      try {
+        const r = await fetch(`/api/room/${code}/dunno`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+        const res = await r.json();
+        const msg = $('#dMsg');
+        if (msg) msg.textContent = res.all ? 'Nimeni nu știe → se sare piesa.' : 'Am notat. Dacă toți nu știu, se sare piesa.';
+      } catch {}
     };
   };
   const showCount = (ms) => {
@@ -743,14 +749,14 @@ function wireLobby() {
   };
   const tb = $('#lbTeams');
   if (tb) tb.onclick = async () => {
-    const teams = lobby.players.slice(0, 4).map((nm) => [nm]);
+    const teams = makeTeams(lobby.players);
     if (teams.length < 2) return;
-    tempNames = teams.map((t) => t[0]);
+    tempNames = teams.map((t) => teamLabel(t));
     tempCount = teams.length;
     lobby.teams = teams;
     saveSetup();
     try { await fetch(`/api/room/${lobby.code}/teams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ teams, names: tempNames }) }); } catch {}
-    flash = `Echipe: ${teams.map((t) => t[0]).join(' · ')}`;
+    flash = `Echipe: ${teams.map((t) => teamLabel(t)).join(' · ')}`;
     renderSetup();
   };
 }
@@ -789,9 +795,10 @@ function wireRestart() {
 function renderSetup() {
   const optsOpen = !!app.querySelector('details.options[open]');
   const autoTeams = lobby.code && lobby.players.length >= 2 && !lobby.teams;
-  if (autoTeams) { tempCount = Math.min(4, lobby.players.length); tempNames = lobby.players.slice(0, 4); }
+  const preTeams = autoTeams ? makeTeams(lobby.players) : null;
+  if (autoTeams) { tempCount = preTeams.length; tempNames = preTeams.map((t) => teamLabel(t)); }
   const inputs = autoTeams
-    ? `<p class="auto-teams">Echipe:<b> ${lobby.players.slice(0, 4).map((n) => esc(n)).join(' · ')}</b>${lobby.players.length > 4 ? ` (+${lobby.players.length - 4} în plus, joacă pe echipele lor)` : ''}</p>`
+    ? `<p class="auto-teams">${lobby.players.length} jucători → <b>${preTeams.length} echipe</b>: ${preTeams.map((t) => esc(teamLabel(t))).join(' · ')}</p>${lobby.players.length > 8 ? `<p class="small muted">Primii 8 intră în echipe; restul se alătură la o echipă.</p>` : ''}`
     : [...Array(tempCount).keys()]
       .map((i) => `<label for="n${i}">Echipa ${i + 1}</label>
       <input type="text" id="n${i}" value="${esc(tempNames[i])}" maxlength="16">`)
@@ -1019,7 +1026,8 @@ function renderCatch() {
     <p class="center"><span class="pill bg-${game.colour}">${LABELS[game.colour]}</span></p>
     <p class="lead">Culoarea bazei → provocarea: <b>${esc(ch.label)}</b></p>
     ${buzzMode && lobby.code && lobby.teams ? '<p class="center"><span class="pill">🎤 Pe telefoane: primul care apasă „Prinde microfonul"</span></p>' : ''}
-    ${buzzMode && lobby.code && lobby.teams && hostName && myTeamIndex() >= 0 ? `<button class="btn btn-primary btn-big" id="hostBuzz">🎤 Prinde microfonul (${esc(hostName)})</button><p class="small muted center" id="hostBuzzMsg"></p>` : ''}
+    ${buzzMode && lobby.code && lobby.teams && hostName && myTeamIndex() >= 0 ? `<button class="btn btn-primary btn-big" id="hostBuzz">🎤 Prinde microfonul (${esc(hostName)})</button>` : ''}
+    ${buzzMode && lobby.code && lobby.teams ? `<p class="small muted center" id="dunnoLine">🤷 Nu știu piesa: 0/${(lobby.teams || []).flat().length}</p><button class="btn btn-ghost" id="hostDunno">🤷 Nu știu piesa</button><p class="small muted center" id="hostBuzzMsg"></p>` : ''}
     ${buttons}
     <button class="btn btn-ghost" id="miss">A căzut microfonul — reia lansarea</button>
     ${restartHTML()}`;
@@ -1031,6 +1039,12 @@ function renderCatch() {
     };
   });
   pushCatchState();
+  const hd = $('#hostDunno');
+  if (hd) hd.onclick = async () => {
+    if (!hostName) return;
+    try { await fetch(`/api/room/${lobby.code}/dunno`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: hostName }) }); } catch {}
+    const m = $('#hostBuzzMsg'); if (m) m.textContent = 'Am notat „nu știu". Dacă toți nu știu, se sare piesa.';
+  };
   const hb = $('#hostBuzz');
   if (hb) hb.onclick = async () => {
     try {
@@ -1165,6 +1179,16 @@ function roomPollStart() {
       if (!r.ok) return;
       const d = await r.json();
       if (game.phase === 'catch') {
+        const dl = $('#dunnoLine');
+        if (dl) {
+          const total = (lobby.teams || []).flat().length || 0;
+          dl.textContent = total ? `🤷 Nu știu piesa: ${(d.dunno || []).length}/${total}` : '';
+        }
+        if (d.dunnoAll) {
+          clearRoomState();
+          skipToNext('Nimeni nu știe piesa — trecem la următoarea');
+          return;
+        }
         if (!d.buzz || typeof d.buzz.team !== 'number') return;
         clearRoomState();
         game = R.catchBy(game, d.buzz.team);
@@ -1207,6 +1231,15 @@ function pushChallengeState() {
   roomPollStart();
 }
 const autoPilot = () => autoMode && !!lobby.code && !!lobby.teams;
+// jucătorii din cameră → echipe: câte 2 pe echipă, 2..4 echipe (7 jucători → 3 echipe: 3/2/2)
+function makeTeams(players) {
+  const list = players.slice(0, 8);
+  const n = Math.max(2, Math.min(4, Math.floor(list.length / 2) || 2));
+  const teams = Array.from({ length: n }, () => []);
+  list.forEach((nm, i) => teams[i % n].push(nm));
+  return teams;
+}
+const teamLabel = (t) => (t || []).join(' & ').slice(0, 24) || 'Echipa';
 function myTeamIndex() {
   if (!hostName || !lobby.teams) return -1;
   return lobby.teams.findIndex((t) => (t || []).some((n) => String(n).toLowerCase() === hostName.toLowerCase()));
