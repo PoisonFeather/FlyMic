@@ -268,10 +268,10 @@ export function createApp({ dataDir, songs, previewService }) {
     if (Date.now() - r.at > ROOM_TTL) { rooms.delete(k); return null; }
     return r;
   };
-  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, state: r.state ?? null, answers: (r.answers ?? []).slice(-5) });
+  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, buzz: r.buzz ?? null, state: r.state ?? null, answers: (r.answers ?? []).slice(-5) });
   app.post('/api/room', (req, res) => {
     const code = mkCode();
-    rooms.set(code, { at: Date.now(), players: [], started: false, teams: null, teamNames: null, score: null, state: null, answers: [] });
+    rooms.set(code, { at: Date.now(), players: [], started: false, teams: null, teamNames: null, score: null, buzz: null, state: null, answers: [] });
     res.json({ code });
   });
   app.get('/api/room/:code', (req, res) => {
@@ -297,6 +297,17 @@ export function createApp({ dataDir, songs, previewService }) {
     res.json({ ok: true, ...roomView(r) });
   });
 
+  // buzz: prima echipă care apasă pe microfon din telefon câștigă microfonul
+  app.post('/api/room/:code/buzz', (req, res) => {
+    const r = getRoom(req.params.code);
+    if (!r) return res.status(404).json({ error: 'camera nu exista' });
+    const name = String(req.body?.name || '').trim();
+    const team = (r.teams ?? []).findIndex((t) => (t ?? []).some((n) => String(n).toLowerCase() === name.toLowerCase()));
+    if (team < 0) return res.status(403).json({ error: 'nu ești într-o echipă' });
+    if (!r.buzz) r.buzz = { name, team, at: Date.now() };
+    res.json({ won: r.buzz.name === name && r.buzz.team === team, buzz: r.buzz, ...roomView(r) });
+  });
+
   // scorul (cardurile fiecărei echipe) — afișat pe telefoane
   app.post('/api/room/:code/score', (req, res) => {
     const r = getRoom(req.params.code);
@@ -315,6 +326,7 @@ export function createApp({ dataDir, songs, previewService }) {
     const r = getRoom(req.params.code);
     if (!r) return res.status(404).json({ error: 'camera nu exista' });
     const b = req.body ?? {};
+    r.buzz = null;
     if (b.clear) { r.state = null; r.answers = []; return res.json({ ok: true, ...roomView(r) }); }
     r.state = {
       phase: String(b.phase || ''),

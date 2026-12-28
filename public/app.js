@@ -22,6 +22,7 @@ const PRESETS = [
   { name: 'Toate', genres: [], decades: [] },
 ];
 let filters = { artists: '', decades: [], genres: [] };
+let buzzMode = false;
 try { const f = JSON.parse(localStorage.getItem(FILTER_KEY)); if (f && typeof f === 'object') filters = { artists: f.artists || '', decades: f.decades || [], genres: f.genres || [] }; } catch {}
 let lobby = { code: null, players: [], timer: null };
 function saveFilters() { try { localStorage.setItem(FILTER_KEY, JSON.stringify(filters)); } catch {} }
@@ -522,6 +523,30 @@ function renderJoin(code) {
   if (saved) $('#jName').value = saved;
 }
 let phoneAskKey = '';
+function renderPhoneBuzz(code, name, d) {
+  const st = d.state;
+  const box = $('#jAsk');
+  if (!box) return;
+  if (d.buzz) {
+    const t = d.buzz.team;
+    box.innerHTML = `<p class="center muted">A prins <b>${esc((d.teamNames && d.teamNames[t]) || d.buzz.name)}</b> (${esc(d.buzz.name)})</p>`;
+    phoneAskKey = '';
+    return;
+  }
+  const key = `buzz|${st.songId}|${st.at}`;
+  if (key === phoneAskKey) return;
+  phoneAskKey = key;
+  box.innerHTML = `<button class="btn btn-primary btn-big" id="buzzBtn">🎤 Prinde microfonul!</button><p class="small muted center" id="pMsg"></p>`;
+  $('#buzzBtn').onclick = async () => {
+    const msg = $('#pMsg');
+    try {
+      const r = await fetch(`/api/room/${code}/buzz`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+      const res = await r.json();
+      if (res.won) { box.innerHTML = '<p class="center"><b>Ai prins microfonul!</b> 🎤 Uită-te la gazdă.</p>'; }
+      else if (msg) msg.textContent = 'Prea târziu — a prins altcineva.';
+    } catch { if (msg) msg.textContent = 'Nu am putut trimite.'; }
+  };
+}
 function renderPhonePlace(code, name, st) {
   const box = $('#jAsk');
   if (!box) return;
@@ -616,7 +641,9 @@ function waitJoin(code, name) {
         }
         const ask = $('#jAsk');
         if (ask) {
-          if (d.state && (d.state.phase === 'challenge' || d.state.phase === 'place')) {
+          if (d.state && d.state.phase === 'catch') {
+            renderPhoneBuzz(code, name, d);
+          } else if (d.state && (d.state.phase === 'challenge' || d.state.phase === 'place')) {
             if (my === d.state.answering) renderPhoneAsk(code, name, d);
             else {
               ask.innerHTML = `<p class="center muted">Răspunde ${esc((d.teamNames && d.teamNames[d.state.answering]) || `echipa ${d.state.answering + 1}`)}…</p>`;
@@ -774,6 +801,11 @@ function renderSetup() {
         <h3 class="opt-title">Jucători pe telefoanele lor</h3>
         ${lobbyHTML()}
       </div>
+      <div class="opt-block buzz">
+        <h3 class="opt-title">Mod de joc</h3>
+        <label class="check-row"><input type="checkbox" id="buzzChk"${buzzMode ? ' checked' : ''}> Fără lansator fizic — apasă pe microfon în app</label>
+        <p class="small muted">Primul care apasă „🎤 Prinde microfonul" pe telefonul lui primește microfonul. Merge cu cameră + echipe formate.</p>
+      </div>
       <div class="opt-block addpl">
         <h3 class="opt-title">Playlist Spotify</h3>
         <p class="small muted">Lipește linkul unui playlist public (open.spotify.com/playlist/...). Piesele se adaugă la bibliotecă (dubstep-ul e sărit automat) și intră pe loc în pool.</p>
@@ -814,6 +846,11 @@ function renderSetup() {
     if (rm) removeArtist(rm.dataset.artRm);
   });
   $('#fArt') && ($('#fArt').oninput = (e) => { filters.artists = e.target.value; saveFilters(); updCount(); });
+  const buzzChk = $('#buzzChk');
+  if (buzzChk) buzzChk.onchange = () => {
+    buzzMode = buzzChk.checked;
+    try { localStorage.setItem('flymic.buzz.v1', buzzMode ? '1' : '0'); } catch {}
+  };
   $$('[data-preset]').forEach((b) => {
     b.onclick = () => {
       const pr = PRESETS[Number(b.dataset.preset)];
@@ -924,6 +961,7 @@ function renderCatch() {
     <h2 class="headline">Cine a prins microfonul?</h2>
     <p class="center"><span class="pill bg-${game.colour}">${LABELS[game.colour]}</span></p>
     <p class="lead">Culoarea bazei → provocarea: <b>${esc(ch.label)}</b></p>
+    ${buzzMode && lobby.code && lobby.teams ? '<p class="center"><span class="pill">🎤 Pe telefoane: primul care apasă „Prinde microfonul"</span></p>' : ''}
     ${buttons}
     <button class="btn btn-ghost" id="miss">A căzut microfonul — reia lansarea</button>
     ${restartHTML()}`;
@@ -934,6 +972,7 @@ function renderCatch() {
       render();
     };
   });
+  pushCatchState();
   $('#miss').onclick = () => {
     game = R.missedCatch(game);
     save();
@@ -1052,7 +1091,7 @@ function roomPollStart() {
   stopRoomAnswerPoll();
   roomAnswerTimer = setInterval(async () => {
     if (!game || !lobby.code) { stopRoomAnswerPoll(); return; }
-    if (game.phase !== 'challenge' && game.phase !== 'place') { stopRoomAnswerPoll(); return; }
+    if (game.phase !== 'challenge' && game.phase !== 'place' && game.phase !== 'catch') { stopRoomAnswerPoll(); return; }
     try {
       const r = await fetch(`/api/room/${lobby.code}`);
       if (!r.ok) return;
@@ -1061,6 +1100,14 @@ function roomPollStart() {
       const last = list[list.length - 1];
       if (!last) return;
       roomStateAt = last.at;
+      if (game.phase === 'catch') {
+        if (!d.buzz || typeof d.buzz.team !== 'number') return;
+        clearRoomState();
+        game = R.catchBy(game, d.buzz.team);
+        save();
+        render();
+        return;
+      }
       if (game.phase === 'place') {
         if (last.slot == null) return;
         clearRoomState();
@@ -1088,6 +1135,16 @@ function pushChallengeState() {
   fetch(`/api/room/${lobby.code}/state`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ phase: 'challenge', colour: game.colour, answering: game.answering, songId: game.current }),
+  }).catch(() => {});
+  roomPollStart();
+}
+function pushCatchState() {
+  if (!lobby.code || !lobby.teams || !buzzMode) return;
+  stopRoomAnswerPoll();
+  roomStateAt = Date.now();
+  fetch(`/api/room/${lobby.code}/state`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ phase: 'catch', colour: game.colour, songId: game.current }),
   }).catch(() => {});
   roomPollStart();
 }
@@ -1309,7 +1366,7 @@ function playFanfare() {
 }
 
 function render() {
-  if (!game || game.phase !== 'challenge') clearRoomState();
+  if (!game || (game.phase !== 'challenge' && game.phase !== 'catch')) clearRoomState();
   pushRoomScore();
   restartArm = 0;
   if (!game) return renderSetup();
@@ -1353,6 +1410,7 @@ function render() {
     app.innerHTML = '<p class="center">Nu am putut încărca catalogul.</p>';
     return;
   }
+  try { buzzMode = localStorage.getItem('flymic.buzz.v1') === '1'; } catch {}
   game = load();
   if (game) {
     let ok = false;
