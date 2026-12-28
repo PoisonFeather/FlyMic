@@ -13,6 +13,14 @@ let allSongs = [];
 const FILTER_KEY = 'flymic.filters.v1';
 const DECADES = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020];
 const GENRES = ['rock', 'metal', 'pop', 'hiphop', 'electronic', 'rnb', 'punk', 'indie', 'country', 'folk', 'jazz', 'blues', 'classical', 'latin', 'film', 'reggae', 'funk', 'schlager', 'world'];
+const PRESETS = [
+  { name: 'Rock 80–00', genres: ['rock', 'metal'], decades: [1980, 1990, 2000] },
+  { name: 'Hip-hop 90–10', genres: ['hiphop', 'rnb'], decades: [1990, 2000, 2010] },
+  { name: 'Party mix', genres: ['pop', 'electronic', 'funk', 'latin'], decades: [] },
+  { name: 'Oldies 60–80', genres: [], decades: [1960, 1970, 1980] },
+  { name: 'Metal', genres: ['metal'], decades: [] },
+  { name: 'Toate', genres: [], decades: [] },
+];
 let filters = { artists: '', decades: [], genres: [] };
 try { const f = JSON.parse(localStorage.getItem(FILTER_KEY)); if (f && typeof f === 'object') filters = { artists: f.artists || '', decades: f.decades || [], genres: f.genres || [] }; } catch {}
 let lobby = { code: null, players: [], timer: null };
@@ -756,6 +764,8 @@ function renderSetup() {
         <label class="small">Artiști (despărțiți cu virgulă)</label>
         <input id="fArt" class="inp" autocomplete="off" value="${esc(filters.artists)}" placeholder="Eminem, AC/DC, Biggie">
         <div id="fArtHits" class="artist-box"></div>
+        <label class="small">Preseturi rapide</label>
+        <div class="chips" id="fPre">${PRESETS.map((p, i) => `<button type="button" class="btn chip" data-preset="${i}">${esc(p.name)}</button>`).join('')}</div>
         <div class="chips" id="fDec">${DECADES.map((d) => `<button type="button" class="btn chip ${filters.decades.includes(d) ? 'on' : ''}" data-dec="${d}">${String(d).slice(2)}s</button>`).join('')}</div>
         <div class="chips" id="fGen">${GENRES.map((g) => `<button type="button" class="btn chip ${filters.genres.includes(g) ? 'on' : ''}" data-gen="${g}">${g}</button>`).join('')}</div>
         <p class="small muted" id="fCount"></p>
@@ -804,6 +814,16 @@ function renderSetup() {
     if (rm) removeArtist(rm.dataset.artRm);
   });
   $('#fArt') && ($('#fArt').oninput = (e) => { filters.artists = e.target.value; saveFilters(); updCount(); });
+  $$('[data-preset]').forEach((b) => {
+    b.onclick = () => {
+      const pr = PRESETS[Number(b.dataset.preset)];
+      if (!pr) return;
+      filters.genres = pr.genres.slice();
+      filters.decades = pr.decades.slice();
+      saveFilters();
+      renderSetup();
+    };
+  });
   $$('[data-dec]').forEach((b) => {
     b.onclick = () => {
       const d = Number(b.dataset.dec);
@@ -1244,7 +1264,19 @@ function renderWon() {
     <h2 class="headline">${esc(game.names[game.winner])} câștigă!</h2>
     ${s ? `<div class="card center win-song"><b>${s.year}</b> · ${esc(s.title)} — ${esc(s.artist)}</div>` : ''}
     ${scoreHTML(true)}
-    <button class="btn btn-primary btn-big" id="newgame">Joc nou</button>`;
+    <button class="btn btn-primary btn-big" id="rematch">Rematch — aceleași echipe</button>
+    <button class="btn" id="newgame">Joc nou (alt setup)</button>`;
+  const winKey = `${game.winner}:${game.timelines.map((t) => t.length).join('-')}`;
+  if (winSounded !== winKey) { winSounded = winKey; playFanfare(); }
+  $('#rematch').onclick = () => {
+    tempNames = game.names.slice();
+    tempCount = game.names.length;
+    saveSetup();
+    game = null;
+    save();
+    stopAudio();
+    startGame();
+  };
   $('#newgame').onclick = () => {
     game = null;
     songs = activeSongs();
@@ -1252,6 +1284,28 @@ function renderWon() {
     stopAudio();
     render();
   };
+}
+
+// mică fanfară (Web Audio, fără fișiere) la ecranul de victorie
+let winSounded = null;
+function playFanfare() {
+  try {
+    if (!actx) return;
+    if (actx.state !== 'running') actx.resume();
+    const t0 = actx.currentTime + 0.03;
+    [523.25, 659.25, 783.99, 1046.5].forEach((fr, i) => {
+      const o = actx.createOscillator();
+      const g = actx.createGain();
+      o.type = 'triangle';
+      o.frequency.value = fr;
+      g.gain.setValueAtTime(0.0001, t0 + i * 0.15);
+      g.gain.exponentialRampToValueAtTime(0.22, t0 + i * 0.15 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.15 + 0.55);
+      o.connect(g).connect(actx.destination);
+      o.start(t0 + i * 0.15);
+      o.stop(t0 + i * 0.15 + 0.6);
+    });
+  } catch {}
 }
 
 function render() {
@@ -1292,7 +1346,7 @@ function render() {
     const data = await r.json();
     allSongs = data.songs;
     songs = activeSongs();          // filtrul salvat se aplică și după reload / la reluarea unui joc
-    byId = new Map(songs.map((s) => [s.id, s]));
+    byId = new Map(allSongs.map((s) => [s.id, s]));
     const joinCode = new URLSearchParams(location.search).get('join');
     if (joinCode) { renderJoin(joinCode.toUpperCase()); return; }
   } catch {
