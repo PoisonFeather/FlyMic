@@ -255,7 +255,8 @@ export function createApp({ dataDir, songs, previewService }) {
 
   // ---- cameră pentru jucători (fiecare își pune numele pe telefon, hostul face echipe random) ----
   const rooms = new Map();
-  const ROOM_TTL = 4 * 3600 * 1000;
+  const BUZZ_DELAY = 3000;
+const ROOM_TTL = 4 * 3600 * 1000;
   const mkCode = () => {
     let c;
     do c = Math.random().toString(36).slice(2, 6).toUpperCase(); while (rooms.has(c));
@@ -268,7 +269,7 @@ export function createApp({ dataDir, songs, previewService }) {
     if (Date.now() - r.at > ROOM_TTL) { rooms.delete(k); return null; }
     return r;
   };
-  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, buzz: r.buzz ?? null, state: r.state ?? null, answers: (r.answers ?? []).slice(-5) });
+  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, buzz: r.buzz ?? null, buzzIn: r.state?.phase === 'catch' ? Math.max(0, (r.state.at + BUZZ_DELAY) - Date.now()) : 0, state: r.state ?? null, answers: (r.answers ?? []).slice(-5) });
   app.post('/api/room', (req, res) => {
     const code = mkCode();
     rooms.set(code, { at: Date.now(), players: [], started: false, teams: null, teamNames: null, score: null, buzz: null, state: null, answers: [] });
@@ -304,6 +305,7 @@ export function createApp({ dataDir, songs, previewService }) {
     const name = String(req.body?.name || '').trim();
     const team = (r.teams ?? []).findIndex((t) => (t ?? []).some((n) => String(n).toLowerCase() === name.toLowerCase()));
     if (team < 0) return res.status(403).json({ error: 'nu ești într-o echipă' });
+    if (r.state?.phase === 'catch' && Date.now() - r.state.at < BUZZ_DELAY) return res.status(409).json({ error: 'prea devreme — numărătoarea nu s-a terminat' });
     if (!r.buzz) r.buzz = { name, team, at: Date.now() };
     res.json({ won: r.buzz.name === name && r.buzz.team === team, buzz: r.buzz, ...roomView(r) });
   });

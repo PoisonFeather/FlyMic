@@ -536,16 +536,46 @@ function renderPhoneBuzz(code, name, d) {
   const key = `buzz|${st.songId}|${st.at}`;
   if (key === phoneAskKey) return;
   phoneAskKey = key;
-  box.innerHTML = `<button class="btn btn-primary btn-big" id="buzzBtn">🎤 Prinde microfonul!</button><p class="small muted center" id="pMsg"></p>`;
-  $('#buzzBtn').onclick = async () => {
-    const msg = $('#pMsg');
-    try {
-      const r = await fetch(`/api/room/${code}/buzz`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
-      const res = await r.json();
-      if (res.won) { box.innerHTML = '<p class="center"><b>Ai prins microfonul!</b> 🎤 Uită-te la gazdă.</p>'; }
-      else if (msg) msg.textContent = 'Prea târziu — a prins altcineva.';
-    } catch { if (msg) msg.textContent = 'Nu am putut trimite.'; }
+  const left = Math.max(0, Number(d.buzzIn) || 0);
+  const drawReady = () => {
+    if (phoneAskKey !== key) return;
+    box.innerHTML = `<button class="btn btn-primary btn-big" id="buzzBtn">🎤 Prinde microfonul!</button><p class="small muted center" id="pMsg"></p>`;
+    $('#buzzBtn').onclick = async () => {
+      beep(880, 0.18);
+      const msg = $('#pMsg');
+      try {
+        const r = await fetch(`/api/room/${code}/buzz`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+        const res = await r.json();
+        if (res.won) { box.innerHTML = '<p class="center"><b>Ai prins microfonul!</b> 🎤 Uită-te la gazdă.</p>'; }
+        else if (msg) msg.textContent = r.status === 409 ? (res.error || 'prea devreme') : 'Prea târziu — a prins altcineva.';
+      } catch { if (msg) msg.textContent = 'Nu am putut trimite.'; }
+    };
   };
+  const showCount = (ms) => {
+    if (phoneAskKey !== key) return;
+    if (ms <= 0) { beep(990, 0.3); drawReady(); return; }
+    box.innerHTML = `<p class="countdown"><b>${Math.ceil(ms / 1000)}</b></p><p class="center muted">Pregătește-te…</p>`;
+    beep(440, 0.08);
+    setTimeout(() => showCount(ms - 1000), 1000);
+  };
+  if (left <= 0) drawReady(); else showCount(left);
+}
+// beep scurt (Web Audio) — nu aruncă dacă nu se poate
+let buzzActx = null;
+function beep(freq = 660, dur = 0.15, type = 'square') {
+  try {
+    if (!buzzActx) buzzActx = new (window.AudioContext || window.webkitAudioContext)();
+    if (buzzActx.state !== 'running') buzzActx.resume();
+    const t0 = buzzActx.currentTime;
+    const o = buzzActx.createOscillator();
+    const g = buzzActx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(buzzActx.destination);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  } catch {}
 }
 function renderPhonePlace(code, name, st) {
   const box = $('#jAsk');
@@ -1096,10 +1126,6 @@ function roomPollStart() {
       const r = await fetch(`/api/room/${lobby.code}`);
       if (!r.ok) return;
       const d = await r.json();
-      const list = (d.answers || []).filter((a) => a.at > roomStateAt);
-      const last = list[list.length - 1];
-      if (!last) return;
-      roomStateAt = last.at;
       if (game.phase === 'catch') {
         if (!d.buzz || typeof d.buzz.team !== 'number') return;
         clearRoomState();
@@ -1108,6 +1134,10 @@ function roomPollStart() {
         render();
         return;
       }
+      const list = (d.answers || []).filter((a) => a.at > roomStateAt);
+      const last = list[list.length - 1];
+      if (!last) return;
+      roomStateAt = last.at;
       if (game.phase === 'place') {
         if (last.slot == null) return;
         clearRoomState();
