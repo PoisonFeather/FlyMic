@@ -118,7 +118,9 @@ export function buildPool({ catalog, artistTypes = {}, artistExtra = {}, yearOve
     const year = Number(ov.year ?? raw.year);
     if (!Number.isInteger(year) || year < YEAR_MIN || year > YEAR_MAX) continue;
     const artKey = normalizeArtist(raw.artist);
-    const group = Boolean(ov.group ?? artistOv[artKey]?.group ?? (looksMultiArtist(raw.artist) ? true : raw.group ?? false));
+    const ex = artistExtra[artKey];
+    const at = artists[artKey];
+    const group = Boolean(ov.group ?? artistOv[artKey]?.group ?? ex?.group ?? at?.group ?? (looksMultiArtist(raw.artist) ? true : raw.group ?? false));
     seen.add(key);
     out.push(toSong({ ...raw, id, year, group, art: raw.art ?? null }, 'playlist'));
   }
