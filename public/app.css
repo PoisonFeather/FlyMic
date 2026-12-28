@@ -357,11 +357,18 @@ details.score[open] > summary::after { transform: rotate(-135deg) translateY(-2p
 }
 .reveal { animation: rise .32s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.cover {
-  width: 100%; max-width: 240px; aspect-ratio: 1; border-radius: 20px; object-fit: cover;
-  margin: 14px auto 6px; display: block; background: var(--card2);
-  box-shadow: 0 2px 4px rgba(60, 40, 20, .12), 0 18px 30px -18px rgba(60, 40, 20, .45);
+.cover-wrap {
+  position: relative; width: 100%; max-width: 240px; aspect-ratio: 1; margin: 14px auto 6px;
+  border-radius: 20px; overflow: hidden; background: var(--card2); display: grid; place-items: center;
 }
+.cover-ph svg { width: 92px; height: 92px; display: block; opacity: .32; }
+.cover {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
+  opacity: 0; transition: opacity .25s ease; border-radius: 0; margin: 0; max-width: none;
+}
+.cover-wrap.loaded .cover { opacity: 1; }
+.cover-wrap.loaded .cover-ph { display: none; }
+.cover-wrap.failed .cover { display: none; }
 .badge {
   display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px;
   font-weight: 700; font-size: 15px; line-height: 1.2;
@@ -407,6 +414,46 @@ dialog.help h2 { font-size: 28px; margin-bottom: 14px; }
 .help-colours b { font-weight: 700; }
 .help-rules { margin: 0 0 18px; padding-left: 20px; display: grid; gap: 8px; font-size: 15.5px; line-height: 1.4; color: var(--ink-soft); }
 dialog.help form { margin: 0; }
+
+
+/* ---------- artiști: poze în filtrul de artiști ---------- */
+.artist-box { margin: 10px 0 6px; }
+.a-title { margin: 0 0 8px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.artist-hits {
+  display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; margin: 0 -2px;
+  scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin; scrollbar-color: #cbb99f transparent;
+}
+.a-hit {
+  flex: none; width: 86px; display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 2px 2px 6px; background: none; border: 0; cursor: pointer; text-align: center;
+  font-family: var(--font-body); color: var(--text); scroll-snap-align: start;
+}
+.a-thumb {
+  position: relative; width: 68px; height: 68px; border-radius: 50%; overflow: hidden; flex: none;
+  display: grid; place-items: center; background: var(--card2); border: 1px solid var(--edge);
+  transition: transform .12s ease;
+}
+.a-mono { font: 800 22px var(--font-display); color: var(--muted); letter-spacing: .02em; }
+.a-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.a-img.hide { display: none; }
+.a-hit .a-name {
+  font-size: 12.5px; font-weight: 600; line-height: 1.2; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word;
+}
+.a-hit .a-count { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.a-hit:active .a-thumb { transform: scale(.95); }
+
+.artist-sel { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.a-pick {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%;
+  padding: 5px 12px 5px 5px; border-radius: 999px; border: 1px solid var(--ink);
+  background: var(--ink); color: var(--accent-ink); font: 600 15px var(--font-body); cursor: pointer;
+}
+.a-pick .a-thumb { width: 34px; height: 34px; border: 1px solid rgba(251, 244, 230, .35); }
+.a-pick .a-mono { font-size: 13px; color: var(--accent-ink); }
+.a-pick .a-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a-pick .a-x { font-size: 20px; line-height: 1; font-weight: 400; opacity: .8; margin-left: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

@@ -28,6 +28,106 @@ function filterSongs(all, f) {
     return true;
   });
 }
+
+// ---------- artiști: poze + sugestii în filtrul de artiști ----------
+const normName = (s) => String(s ?? '').toLowerCase().normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '').replace(/[şș]/g, 's').replace(/[ţț]/g, 't')
+  .replace(/\s+/g, ' ').trim();
+
+let artistCache = { src: null, list: [] };
+function artistStats() {
+  if (artistCache.src === allSongs) return artistCache.list;
+  const m = new Map();
+  for (const s of allSongs) {
+    const e = m.get(s.artist);
+    if (e) { e.count++; if (!e.artId && s.art) e.artId = s.id; }
+    else m.set(s.artist, { artist: s.artist, count: 1, artId: s.art ? s.id : null });
+  }
+  const list = [...m.values()].sort((a, b) => b.count - a.count || a.artist.localeCompare(b.artist, 'ro'));
+  artistCache = { src: allSongs, list };
+  return list;
+}
+
+function artistQuery() {
+  const raw = String(filters.artists || '');
+  const tokens = raw.split(',').map((t) => t.trim()).filter(Boolean);
+  const endsComma = /,\s*$/.test(raw);
+  const partial = endsComma || !tokens.length ? '' : tokens[tokens.length - 1];
+  return { tokens, partial };
+}
+
+function artistThumbHTML(a, extra = '') {
+  const initials = String(a.artist).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const fb = a.artId ? ` data-fb="/api/art/${encodeURIComponent(a.artId)}"` : '';
+  return `<span class="a-thumb ${extra}"><span class="a-mono" aria-hidden="true">${esc(initials)}</span><img class="a-img" src="/api/artist-art?name=${encodeURIComponent(a.artist)}"${fb} alt="" loading="lazy" decoding="async"></span>`;
+}
+
+function artistHitsHTML() {
+  const stats = artistStats();
+  const byLower = new Map(stats.map((a) => [a.artist.toLowerCase(), a]));
+  const { tokens, partial } = artistQuery();
+  const chips = tokens.filter((t) => byLower.has(t.toLowerCase()));
+  const selSet = new Set(chips.map((t) => t.toLowerCase()));
+  const chipsHTML = chips.length
+    ? `<div class="artist-sel">${chips.map((t) => {
+        const a = byLower.get(t.toLowerCase());
+        return `<button type="button" class="a-pick" data-art-rm="${esc(a.artist)}" aria-label="Scoate ${esc(a.artist)} din filtru">${artistThumbHTML(a, 'sm')}<span class="a-name">${esc(a.artist)}</span><span class="a-x" aria-hidden="true">×</span></button>`;
+      }).join('')}</div>`
+    : '';
+  // doar artiștii care mai au piese după filtrele de deceniu/gen
+  const allowed = new Set(filterSongs(allSongs, { ...filters, artists: '' }).map((s) => s.artist));
+  const q = normName(partial);
+  const qActive = Boolean(q) && !byLower.has(partial.toLowerCase());
+  let cand = stats.filter((a) => allowed.has(a.artist) && !selSet.has(a.artist.toLowerCase()));
+  if (qActive) {
+    cand = cand.filter((a) => normName(a.artist).includes(q));
+    cand.sort((a, b) => Number(normName(b.artist).startsWith(q)) - Number(normName(a.artist).startsWith(q)));
+  }
+  const hits = cand.slice(0, 12);
+  const hitsHTML = hits.length
+    ? `<div class="artist-hits">${hits.map((a) => `<button type="button" class="a-hit" data-art-add="${esc(a.artist)}">${artistThumbHTML(a)}<span class="a-name">${esc(a.artist)}</span><span class="a-count">${a.count} ${a.count === 1 ? 'piesă' : 'piese'}</span></button>`).join('')}</div>`
+    : `<p class="small muted">Niciun artist găsit${qActive ? ` pentru „${esc(partial)}”` : ''} în filtrul curent.</p>`;
+  const title = qActive
+    ? `Artiști pentru „${esc(partial)}”`
+    : (chips.length ? 'Adaugă alt artist' : 'Artiști din bibliotecă — atinge pentru a filtra');
+  return `<p class="a-title">${title}</p>${chipsHTML}${hitsHTML}`;
+}
+
+function renderArtistHits() {
+  const el = $('#fArtHits');
+  if (el) el.innerHTML = artistHitsHTML();
+}
+
+function updateFilterCount() {
+  const n = filterSongs(allSongs, filters).length;
+  const el = $('#fCount');
+  if (el) el.textContent = `${n} piese trec de filtre (din ${allSongs.length}). ` + (n < 15 ? 'Prea puține — slăbește filtrele.' : '');
+  renderArtistHits();
+}
+
+function syncArtistInput() {
+  saveFilters();
+  const inp = $('#fArt');
+  if (inp) inp.value = filters.artists;
+  updateFilterCount();
+}
+
+function addArtist(name) {
+  const stats = artistStats();
+  const { tokens, partial } = artistQuery();
+  const exact = (t) => stats.some((a) => a.artist.toLowerCase() === t.toLowerCase());
+  const next = partial && !exact(partial) ? [...tokens.slice(0, -1), name] : [...tokens, name];
+  filters.artists = next.join(', ');
+  syncArtistInput();
+}
+
+function removeArtist(name) {
+  const { tokens } = artistQuery();
+  const low = name.toLowerCase();
+  filters.artists = tokens.filter((t) => t.toLowerCase() !== low).join(', ');
+  syncArtistInput();
+}
+
 let byId = new Map();
 let game = null;
 let spinning = false;
@@ -184,6 +284,14 @@ setInterval(() => {
   }
   if (pg) pg.style.width = `${Math.min(100, (audio.currentTime / dur) * 100)}%`;
 }, 400);
+
+// poze de artist: /api/artist-art → copertă (data-fb) → monogramă
+app.addEventListener('error', (e) => {
+  const im = e.target;
+  if (!im || im.tagName !== 'IMG' || !im.classList || !im.classList.contains('a-img')) return;
+  if (im.dataset.fb) { im.src = im.dataset.fb; delete im.dataset.fb; }
+  else im.classList.add('hide');
+}, true);
 
 // ---------- „Cum se joacă" (dialog static din index.html) ----------
 const helpDlg = document.getElementById('help');
@@ -466,6 +574,7 @@ function renderSetup() {
         <h3 class="opt-title">Filtre</h3>
         <label class="small">Artiști (despărțiți cu virgulă)</label>
         <input id="fArt" class="inp" autocomplete="off" value="${esc(filters.artists)}" placeholder="Eminem, AC/DC, Biggie">
+        <div id="fArtHits" class="artist-box"></div>
         <div class="chips" id="fDec">${DECADES.map((d) => `<button type="button" class="btn chip ${filters.decades.includes(d) ? 'on' : ''}" data-dec="${d}">${String(d).slice(2)}s</button>`).join('')}</div>
         <div class="chips" id="fGen">${GENRES.map((g) => `<button type="button" class="btn chip ${filters.genres.includes(g) ? 'on' : ''}" data-gen="${g}">${g}</button>`).join('')}</div>
         <p class="small muted" id="fCount"></p>
@@ -505,11 +614,14 @@ function renderSetup() {
     readNames();
     startGame();
   };
-  const updCount = () => {
-    const n = filterSongs(allSongs, filters).length;
-    const el = $('#fCount');
-    if (el) el.textContent = `${n} piese trec de filtre (din ${allSongs.length}). ` + (n < 15 ? 'Prea puține — slăbește filtrele.' : '');
-  };
+  const updCount = updateFilterCount;
+  const hitsEl = $('#fArtHits');
+  if (hitsEl) hitsEl.addEventListener('click', (e) => {
+    const add = e.target.closest('[data-art-add]');
+    if (add) { addArtist(add.dataset.artAdd); return; }
+    const rm = e.target.closest('[data-art-rm]');
+    if (rm) removeArtist(rm.dataset.artRm);
+  });
   $('#fArt') && ($('#fArt').oninput = (e) => { filters.artists = e.target.value; saveFilters(); updCount(); });
   $$('[data-dec]').forEach((b) => {
     b.onclick = () => {
@@ -629,6 +741,7 @@ function renderCatch() {
 }
 
 function renderChallenge() {
+  warmArt(game && game.current);
   const ch = R.CHALLENGES[game.colour];
   const word = CHANCE_WORDS[game.attempts] || `Șansa ${game.attempts}`;
   const who = esc(game.names[game.answering]);
@@ -693,6 +806,7 @@ function renderChallenge() {
 }
 
 function renderPlace() {
+  warmArt(game && game.current);
   const team = game.placementTeam;
   if (!placeReady) {
     app.innerHTML = `
@@ -738,6 +852,15 @@ function renderPlace() {
   wireRestart();
 }
 
+const warmedArt = new Set();
+function warmArt(id) {
+  const s = id ? songOf(id) : null;
+  if (!s || !s.art || warmedArt.has(s.id)) return;
+  warmedArt.add(s.id);
+  const im = new Image();
+  im.src = `/api/art/${encodeURIComponent(s.id)}`;
+}
+
 function renderRevealed() {
   const s = songOf(game.last.songId);
   const good = game.last.correct && game.last.placed;
@@ -752,7 +875,7 @@ function renderRevealed() {
     <h2 class="headline">Rezultatul rundei</h2>
     <div class="card reveal center">
       <span class="badge ${good ? 'badge-good' : 'badge-bad'}">${good ? SVG.check : SVG.xmark} ${msg}</span>
-      <img class="cover" src="/api/art/${s.id}" alt="" onerror="this.style.display='none'">
+      ${s.art ? `<div class="cover-wrap"><span class="cover-ph" aria-hidden="true">${SVG.vinyl}</span><img class="cover" src="/api/art/${s.id}" alt="" onload="this.parentNode.classList.add('loaded')" onerror="this.parentNode.classList.add('failed')"></div>` : ''}
       <h2>${esc(s.title)}</h2>
       <div class="artist">${esc(s.artist)}</div>
       <div class="type">${s.group ? 'Grupă' : 'Solo artist'}</div>

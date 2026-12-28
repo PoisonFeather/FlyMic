@@ -1,7 +1,8 @@
 import express from 'express';
 import { gzipSync } from 'node:zlib';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -87,7 +88,9 @@ export function createApp({ dataDir, songs, previewService }) {
         res.set('Cache-Control', 'public, max-age=86400');
         return res.sendFile(path.resolve(file));
       }
-      const r = await fetch(song.art, { signal: AbortSignal.timeout(5000) });
+      // coperta se afișează la max 240px → cerem varianta de 500px (de ~4x mai puțin de descărcat)
+      const artUrl = String(song.art).replace('/1000x1000-', '/500x500-').replace(/1000x1000bb\.jpg$/, '500x500bb.jpg');
+      const r = await fetch(artUrl, { signal: AbortSignal.timeout(5000) });
       if (!r.ok) return res.status(502).json({ error: 'art source' });
       const buf = Buffer.from(await r.arrayBuffer());
       const mime = r.headers.get('content-type') || 'image/jpeg';
@@ -96,6 +99,70 @@ export function createApp({ dataDir, songs, previewService }) {
       await writeFile(meta, JSON.stringify({ mime }));
       res.set('Content-Type', mime);
       res.set('Cache-Control', 'public, max-age=86400');
+      res.sendFile(path.resolve(file));
+    } catch {
+      res.status(502).json({ error: 'art fetch' });
+    }
+  });
+
+  // poză de artist/trupă (Deezer search → picture_big), cache pe disc în dataDir/artist-art
+  const normArtist = (s) => String(s ?? '').toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/[şș]/g, 's').replace(/[ţț]/g, 't')
+    .replace(/[^a-z0-9]+/g, ' ').trim();
+
+  app.get('/api/artist-art', async (req, res) => {
+    const name = String(req.query.name || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+    if (name.length < 2) return res.status(400).json({ error: 'name' });
+    const key = createHash('sha1').update(normArtist(name)).digest('hex');
+    const dir = path.join(dataDir, 'artist-art');
+    const file = path.join(dir, `${key}.bin`);
+    const meta = path.join(dir, `${key}.json`);
+    try {
+      if (existsSync(file) && existsSync(meta)) {
+        const m = JSON.parse(await readFile(meta, 'utf8'));
+        res.set('Content-Type', m.mime || 'image/jpeg');
+        res.set('Cache-Control', 'public, max-age=604800');
+        return res.sendFile(path.resolve(file));
+      }
+      if (existsSync(meta)) return res.status(404).json({ error: 'noart' }); // negativ cache
+      const searchDeezer = async (q) => {
+        const qs = new URLSearchParams({ q, limit: '5' });
+        const r = await fetch(`https://api.deezer.com/search/artist?${qs}`, {
+          signal: AbortSignal.timeout(6000), headers: { accept: 'application/json' },
+        });
+        if (!r.ok) throw new Error('deezer');
+        const j = await r.json();
+        return Array.isArray(j?.data) ? j.data : [];
+      };
+      const pickHit = (list, qx) => {
+        const want = normArtist(qx);
+        return list.find((a) => normArtist(a.name) === want)
+          || list.find((a) => { const n = normArtist(a.name); return n && (n.includes(want) || want.includes(n)); })
+          || list[0];
+      };
+      // numele de colaborare („X x Y", „X vs. Y", „X & Y") se caută și după primul artist
+      const queries = [name];
+      const lead = name.split(/\s+(?:x|×|vs\.?|&|feat\.?|ft\.?|with)\s+/i)[0].trim();
+      if (lead.length >= 2 && lead.toLowerCase() !== name.toLowerCase()) queries.push(lead);
+      let hit = null;
+      for (const qx of queries) {
+        hit = pickHit(await searchDeezer(qx), qx);
+        if (hit?.picture_medium || hit?.picture_big || hit?.picture_xl) break;
+      }
+      const pic = hit?.picture_medium || hit?.picture_big || hit?.picture_xl;
+      await mkdir(dir, { recursive: true });
+      if (!pic) {
+        await writeFile(meta, JSON.stringify({ none: true }));
+        return res.status(404).json({ error: 'noart' });
+      }
+      const img = await fetch(pic, { signal: AbortSignal.timeout(8000) });
+      if (!img.ok) return res.status(502).json({ error: 'art source' });
+      const buf = Buffer.from(await img.arrayBuffer());
+      const mime = (img.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
+      await writeFile(file, buf);
+      await writeFile(meta, JSON.stringify({ mime, name: hit.name, deezerId: hit.id }));
+      res.set('Content-Type', mime);
+      res.set('Cache-Control', 'public, max-age=604800');
       res.sendFile(path.resolve(file));
     } catch {
       res.status(502).json({ error: 'art fetch' });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server/app.mjs';
@@ -98,5 +98,79 @@ test('reloadPool încarcă catalogul nou la cald', async () => {
     assert.equal(cat.count, 3);
   } finally {
     await new Promise((r) => srv.close(r));
+  }
+});
+
+test('artist-art: caută pe Deezer, cachează pe disc, 404 pentru necunoscut', async () => {
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x01, 0xd9]);
+  const json = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.startsWith('https://api.deezer.com/search/artist')) {
+      calls.push(u);
+      if (u.includes('Blondie')) {
+        return json({ data: [{ id: 7, name: 'Blondie', picture_big: 'https://cdn-images.dzcdn.net/images/artist/abc/500x500-000000-80-0-0.jpg', picture_medium: 'https://cdn-images.dzcdn.net/images/artist/abc/250x250-000000-80-0-0.jpg' }] });
+      }
+      return json({ data: [] });
+    }
+    if (u.startsWith('https://cdn-images.dzcdn.net/')) {
+      calls.push(u);
+      return new Response(jpeg, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    }
+    return realFetch(url, opts);
+  };
+  try {
+    await withServer(async (base, dataDir) => {
+      const r = await fetch(`${base}/api/artist-art?name=Blondie`);
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get('content-type'), 'image/jpeg');
+      assert.equal((await r.arrayBuffer()).byteLength, jpeg.length);
+      // a doua cerere (altă capitalizare) vine din cache, fără Deezer
+      const r2 = await fetch(`${base}/api/artist-art?name=blondie`);
+      assert.equal(r2.status, 200);
+      assert.equal(calls.filter((u) => u.startsWith('https://api.deezer.com')).length, 1);
+      assert.ok(existsSync(path.join(dataDir, 'artist-art')));
+      // necunoscut → 404 + cache negativ (a doua oară nu mai întreabă Deezer)
+      const nf = await fetch(`${base}/api/artist-art?name=Nimeni%20Nicaieri`);
+      assert.equal(nf.status, 404);
+      const nf2 = await fetch(`${base}/api/artist-art?name=Nimeni%20Nicaieri`);
+      assert.equal(nf2.status, 404);
+      assert.equal(calls.filter((u) => u.startsWith('https://api.deezer.com')).length, 2);
+      // nume lipsă/prea scurt → 400
+      assert.equal((await fetch(`${base}/api/artist-art?name=`)).status, 400);
+      assert.equal((await fetch(`${base}/api/artist-art?name=a`)).status, 400);
+    });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('artist-art: nume de colaborare („X x Y") cade pe primul artist', async () => {
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  const json = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.startsWith('https://api.deezer.com/search/artist')) {
+      calls.push(u);
+      if (u.includes('Cineva')) return json({ data: [] });
+      if (u.includes('Blondie')) return json({ data: [{ id: 7, name: 'Blondie', picture_big: 'https://cdn-images.dzcdn.net/images/artist/abc/500x500.jpg' }] });
+      return json({ data: [] });
+    }
+    if (u.startsWith('https://cdn-images.dzcdn.net/')) return new Response(jpeg, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    return realFetch(url, opts);
+  };
+  try {
+    await withServer(async (base) => {
+      const r = await fetch(`${base}/api/artist-art?name=${encodeURIComponent('Blondie x Alt Cineva')}`);
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get('content-type'), 'image/jpeg');
+      assert.equal(calls.filter((u) => u.startsWith('https://api.deezer.com')).length, 2);
+    });
+  } finally {
+    globalThis.fetch = realFetch;
   }
 });
