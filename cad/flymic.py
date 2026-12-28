@@ -34,13 +34,17 @@ import cadquery as cq
 PUCK_W, PUCK_D, PUCK_H, PUCK_R = 200.0, 130.0, 56.0, 42.0
 WALL = 5.0
 FLOOR = 4.0
+POST_R = 5.0                        # stâlpi M3 Ø10
+POST_FILLET = 10.0                  # filet la rădăcina stâlpilor (din Fusion)
 LID_T = 6.0
-LID_Z0 = PUCK_H                     # 46
-LID_Z1 = PUCK_H + LID_T             # 50
+LID_Z0 = PUCK_H                     # 56
+LID_Z1 = PUCK_H + LID_T             # 62
+SEAR_POST_FILLET = 5.0              # filet la rădăcina stâlpilor zăvorului
+HOOK_FILLET = 7.5                   # filet la rădăcina cârligelor „T"
 
 # ---- piedestal ----
 PED_R = 24.0
-PED_Z0 = LID_Z1                     # 50
+PED_Z0 = LID_Z1                     # 62
 PED_Z1 = 96.0
 PED_BORE_R = 20.0
 STEM_HOLE_R = 10.5                  # tijă Ø20 → gaură Ø21
@@ -51,24 +55,32 @@ BTN_CAP_R = 25.0
 BTN_CAP_H = 8.5
 BTN_STEM_R = 5.0
 BTN_STEM_LEN = 22.0
-BTN_TOP_REST = LID_Z1 + 4.5         # capătul de sus al butonului în repaus (54.5)
+BTN_TOP_REST = LID_Z1 + 4.5         # capătul de sus al butonului în repaus (66.5)
 
-# ---- piston ----
+# ---- piston (2 piese filetate: piston + platformă) ----
 PLATE_R, PLATE_T = 18.0, 8.0        # taler
 PLATE_GROOVE_R = 16.8
 PLATE_GROOVE_Z0, PLATE_GROOVE_Z1 = 2.0, 6.0     # în coordonate locale talerului (0..8)
 STEM_R = 10.0
-STEM_LEN = 39.0
+STEM_LEN = 28.0                     # tija Ø20: 8..36
+STEM_FILLET = 2.0                   # filet la rădăcina tije (din Fusion)
 PLAT_R, PLAT_T = 19.5, 5.0
-PISTON_TOTAL = PLATE_T + STEM_LEN + PLAT_T     # 52
-PISTON_ARMED_Z = 26.0               # taler 14..22, tijă 22..61, platformă 61..66
+PISTON_ARMED_Z = 26.0               # taler 26..34, tijă 34..62, filet 62..73
 TRAVEL = 22.0
+# filetul nou, din Fusion: ≈ M12×1.75 (creastă Ø11.55, miez Ø9.84), 11 mm / ~6 spire
+THREAD_Z0, THREAD_LEN, THREAD_R, THREAD_D, THREAD_PITCH = 36.0, 11.0, 4.65, 1.06, 1.75
+BOSS_LEN = 10.0                     # butucul filetat al platformei (Ø24)
+PLAT_OFFSET = THREAD_Z0 + BOSS_LEN  # 46 → platforma armată 72..77
+PISTON_TOTAL = PLATE_T + STEM_LEN + THREAD_LEN   # 47
+MIC_ARMED_Z = PISTON_ARMED_Z + PLAT_OFFSET + PLAT_T   # 77: microfonul stă pe platformă
 
 # ---- zăvor ----
-SEAR_T = 6.0
+SEAR_T = 5.8
+SEAR_Y0, SEAR_Y1 = -2.8, 3.0        # 5.8 mm gros, 0.2 mm joc între stâlpi (din Fusion)
 SEAR_PIN = (21.5, 38.0)
 SEAR_PIN_R = 2.0
 TOOTH = (16.8, 19.2, 28.0, 32.0)    # x0,x1,z0,z1
+TOOTH_ARC = ((19.2, 28.0), (20.69, 29.69), (22.04, 30.0))   # racord R3 dinte → corp
 PAD = (30.0, 40.0, 40.0, 44.0, 30.0)  # x0,x1,z0,z1, half-y
 
 # ---- pârghii ----
@@ -78,6 +90,12 @@ LEV_PIVOT_R = (47.0, 36.0)   # intre butonul din dreapta (62) si pad (35)
 BEAM_Y = 27.0                       # axa grinzilor pârghiilor (y = ±27), în afara talerului R18
 LEV_OUT = 68.0
 LEV_TIP_X = 38.0
+LEV_L_FILLET = 15.0                 # filet la colțul interior al pârghiei stângi (din Fusion)
+LEV_L_PAD_R = 4.0                   # colțurile pad-ului stâng rotunjite
+LEV_L_PAD_X0 = -48.0
+LEV_R_PAD_X0 = 50.5                 # pad-ul drept 1 mm mai îngust (din Fusion)
+LEV_R_BEAM_Y = -23.2                # marginea de sus a grinzii drepte
+LEV_R_FILLET = 2.0
 
 # ---- arcul ----
 SPRING = {"od": 30.0, "wire": 2.5, "coils": 5.0, "free": 44.0, "armed": 22.0}   # arc OTEL (cumparat): d 2.5, OD 30, 3.5 spire, liber 32 -> armat 22
@@ -148,11 +166,16 @@ def base() -> cq.Shape:
     body = body.cut(bay)
     # scaun arc
     body = body.cut(cyl(SPRING["od"] / 2 + 0.4, 2.0, base=(0, 0, FLOOR - 2.0)))
-    # stâlpi zăvor (pin Ø4 la (21.5, 33))
-    # 4 stâlpi de șurub
+    # 4 stâlpi de șurub, cu filet R10 la rădăcină (din Fusion: nu mai crapă la strângere)
     for sx in (-80.0, 80.0):
         for sy in (-40.0, 40.0):
-            body = body.fuse(cyl(5.0, PUCK_H - FLOOR, base=(sx, sy, FLOOR)))
+            body = body.fuse(cyl(POST_R, PUCK_H - FLOOR, base=(sx, sy, FLOOR)))
+    sel = [cq.selectors.BoxSelector((sx - POST_R - 1, sy - POST_R - 1, FLOOR - 0.6),
+                                    (sx + POST_R + 1, sy + POST_R + 1, FLOOR + 0.6))
+           for sx in (-80.0, 80.0) for sy in (-40.0, 40.0)]
+    body = cq.Workplane(obj=body).edges(sel[0] + sel[1] + sel[2] + sel[3]).fillet(POST_FILLET).val()
+    for sx in (-80.0, 80.0):
+        for sy in (-40.0, 40.0):
             body = body.cut(cyl(1.5, 14, base=(sx, sy, PUCK_H - 12)))
     return body.clean()
 
@@ -169,18 +192,27 @@ def lid() -> cq.Shape:
         body = body.cut(cyl(BTN_CAP_R + 0.3, LID_T + 2, base=(sx * BTN_X, 0, LID_Z0 - 1)))
     # stâlpi zăvor + pârghii, COBORÂȚI DIN CAPAC (scurți: ~20 mm, nu 35)
     px, pz = SEAR_PIN
-    for y0, y1 in ((SEAR_T / 2, SEAR_T / 2 + 5), (-SEAR_T / 2 - 5, -SEAR_T / 2)):
+    for y0, y1 in ((SEAR_Y1, SEAR_Y1 + 5), (SEAR_Y0 - 5, SEAR_Y0)):
         body = body.fuse(box(px - 3, px + 3, y0, y1, pz - 3, LID_Z0))
-    body = body.cut(cyl(SEAR_PIN_R + 0.1, 24, base=(px, -12, pz), direction=(0, 1, 0)))
     for (qx, sgn) in ((LEV_PIVOT_L[0], 1), (LEV_PIVOT_R[0], -1)):
         for (a, b) in ((sgn * BEAM_Y - 6.6, sgn * BEAM_Y - 4.2), (sgn * BEAM_Y + 4.2, sgn * BEAM_Y + 6.6)):
             y0, y1 = min(a, b), max(a, b)
             body = body.fuse(box(qx - 2.5, qx + 2.5, y0, y1, LEV_PIVOT_L[1] - 3, LID_Z0))
-        body = body.cut(cyl(SEAR_PIN_R + 0.1, 22, base=(qx, sgn * BEAM_Y - 10, LEV_PIVOT_L[1]), direction=(0, 1, 0)))
     # cârlige pentru banda elastică (varianta fără arc): 2 tije "T" pe dedesubtul capacului, la y = ±42
     for sy in (-1, 1):
         body = body.fuse(cyl(4.0, 10.0, base=(0, sy * 42.0, LID_Z0 - 10.0)))             # tjă Ø8
         body = body.fuse(cyl(1.75, 16.0, base=(-8, sy * 42.0, LID_Z0 - 10.0), direction=(1, 0, 0)))  # pin Ø3.5 pe X
+    # filete la rădăcina stâlpilor zăvorului (R5) și a cârligelor (R7.5) — din Fusion
+    sel_sear = [cq.selectors.BoxSelector((px - 4, cy - 3.2, LID_Z0 - 0.6), (px + 4, cy + 3.2, LID_Z0 + 0.6))
+                for cy in (SEAR_Y1 + 2.5, SEAR_Y0 - 2.5)]
+    body = cq.Workplane(obj=body).edges(sel_sear[0] + sel_sear[1]).fillet(SEAR_POST_FILLET).val()
+    sel_hook = [cq.selectors.BoxSelector((-5, sy * 42.0 - 5, LID_Z0 - 0.6), (5, sy * 42.0 + 5, LID_Z0 + 0.6))
+                for sy in (-1, 1)]
+    body = cq.Workplane(obj=body).edges(sel_hook[0] + sel_hook[1]).fillet(HOOK_FILLET).val()
+    # găurile pinilor
+    body = body.cut(cyl(SEAR_PIN_R + 0.1, 24, base=(px, -12, pz), direction=(0, 1, 0)))
+    for (qx, sgn) in ((LEV_PIVOT_L[0], 1), (LEV_PIVOT_R[0], -1)):
+        body = body.cut(cyl(SEAR_PIN_R + 0.1, 22, base=(qx, sgn * BEAM_Y - 10, LEV_PIVOT_L[1]), direction=(0, 1, 0)))
     # găuri de șurub cu scaun
     for sx in (-80.0, 80.0):
         for sy in (-40.0, 40.0):
@@ -190,9 +222,6 @@ def lid() -> cq.Shape:
 
 
 # ---------------------------------------------------------------- piston
-THREAD_Z0, THREAD_LEN, THREAD_R, THREAD_D, THREAD_PITCH = 37.0, 10.0, 5.5, 2.6, 3.5   # tija filetata (z 37..47): miez Ø11, creasta Ø15.2, pas 3
-
-
 def _spiral(d: float, r: float, z0: float, z1: float, pitch: float = THREAD_PITCH) -> cq.Shape:
     """Filet rotund: cerc d/2 măturat pe o elice de rază r."""
     hel = cq.Wire.makeHelix(pitch=pitch, height=z1 - z0, radius=r)
@@ -201,17 +230,32 @@ def _spiral(d: float, r: float, z0: float, z1: float, pitch: float = THREAD_PITC
     return cq.Solid.sweep(prof, [], hel, makeSolid=True).translate(cq.Vector(0, 0, z0))
 
 
+def _ring_fillet(r0: float, z0: float, r_fillet: float) -> cq.Shape:
+    """Filet toroidal (rază r_fillet) între un perete cilindric vertical de rază r0 (de la z0 în sus)
+    și planul orizontal z = z0 — folosit la rădăcina tije pistonului."""
+    pts = [(r0, z0), (r0 + r_fillet, z0)]
+    arcs: dict[int, tuple] = {}
+
+    def rf(z: float) -> float:
+        return r0 + r_fillet - math.sqrt(max(0.0, r_fillet ** 2 - (z - z0 - r_fillet) ** 2))
+
+    zs = [z0 + r_fillet * f for f in (0.0, 0.25, 0.5, 0.75, 1.0)]
+    add_arc_chain(pts, arcs, rf, zs)
+    return revolve_xz(pts, arcs)
+
+
 def piston() -> cq.Shape:
-    """Local z: taler 0..8, tijă 8..47, platformă 47..52."""
+    """Local z: taler 0..8, tijă Ø20 8..36, tijă filetată Ø11.5 36..47."""
     body = cyl(PLATE_R, PLATE_T)
     groove = cyl(PLATE_R + 1, PLATE_GROOVE_Z1 - PLATE_GROOVE_Z0, base=(0, 0, PLATE_GROOVE_Z0)).cut(
         cyl(PLATE_GROOVE_R, PLATE_GROOVE_Z1 - PLATE_GROOVE_Z0, base=(0, 0, PLATE_GROOVE_Z0))
     )
     body = body.cut(groove)
     body = body.fuse(cyl(STEM_R, STEM_LEN + 1, base=(0, 0, PLATE_T - 1)))
+    body = body.fuse(_ring_fillet(STEM_R, PLATE_T, STEM_FILLET))          # filet R2 la rădăcina tije
     body = cq.Workplane(obj=body).faces(">Z").edges().chamfer(0.8).val()
-    # tija filetata Ø14 (filet rotund, pas 2) pe ultimii 10 mm — platforma se înșurubează aici
-    body = body.cut(cyl(STEM_R + 1.0, THREAD_LEN + 2, base=(0, 0, THREAD_Z0 - 1)))   # scoate tot varful tije
+    # tija filetată (≈ M12×1.75) pe ultimii 11 mm — platforma se înșurubează aici
+    body = body.cut(cyl(STEM_R + 1.0, THREAD_LEN + 2, base=(0, 0, THREAD_Z0 - 1)))
     body = body.fuse(cyl(THREAD_R - 0.3, THREAD_LEN + THREAD_PITCH, base=(0, 0, THREAD_Z0 - THREAD_PITCH)))
     body = body.fuse(_spiral(THREAD_D - 0.2, THREAD_R + 0.7, THREAD_Z0 - THREAD_PITCH, THREAD_Z0 + THREAD_LEN))
     # canal pe dedesubt pentru banda elastică (9 mm lat, 2.5 mm adânc, pe Y, peste tot diametrul)
@@ -220,45 +264,55 @@ def piston() -> cq.Shape:
 
 
 def platform() -> cq.Shape:
-    """Platforma Ø39 (piesa separată care se înșurubează pe tijă). Local: disc 0..5, ureche filetată -10..0."""
+    """Platforma Ø39 (se înșurubează pe tija filetată). Local: disc 0..5, butuc Ø24 -10..0."""
     body = cyl(PLAT_R, PLAT_T)
-    body = body.fuse(cyl(12.0, THREAD_LEN, base=(0, 0, -THREAD_LEN)))
-    body = body.cut(cyl(THREAD_R + 0.3, THREAD_LEN + 2, base=(0, 0, -THREAD_LEN - 1)))
-    body = body.cut(_spiral(THREAD_D + 0.4, THREAD_R + 0.7, -THREAD_LEN, 0.0))
+    body = body.fuse(cyl(12.0, BOSS_LEN, base=(0, 0, -BOSS_LEN)))
+    body = body.cut(cyl(THREAD_R + 0.48, BOSS_LEN + 2, base=(0, 0, -BOSS_LEN - 1)))
+    body = body.cut(_spiral(THREAD_D + 0.4, THREAD_R + 0.7, -BOSS_LEN, 0.0))
     body = cq.Workplane(obj=body).faces(">Z").edges().chamfer(0.8).val()
     return body.clean()
 
 
 # ---------------------------------------------------------------- latch
 def latch() -> cq.Shape:
-    """Zăvor plat în plan X-Z, în coordonatele de asamblare."""
-    h = SEAR_T / 2
+    """Zăvor plat în plan X-Z, 5.8 mm gros (0.2 mm joc între stâlpi), dinte cu racord R3."""
     px, pz = SEAR_PIN
     tx0, tx1, tz0, tz1 = TOOTH
     ax0, ax1, az0, az1, ay = PAD
-    body = box(tx0, tx1, -h, h, tz0, tz1)
-    body = body.fuse(box(18.5, px + 4.0, -h, h, tz1 - 2.0, pz + 4.0))         # corp (în afara R18) + ureche pin
-    body = body.fuse(box(px - 2.0, ax0 + 1.0, -h, h, az0 + 0.5, az1))            # gât spre pad
-    body = body.fuse(box(ax0, ax1, -ay, ay, az0, az1))                           # pad
-    body = body.cut(cyl(SEAR_PIN_R, SEAR_T + 4, base=(px, -h - 2, pz), direction=(0, 1, 0)))
+    (p0, pm, p1) = TOOTH_ARC
+    prof = (cq.Workplane("XY")
+            .moveTo(tx0, tz0).lineTo(p0[0], p0[1]).threePointArc(pm, p1)
+            .lineTo(25.5, p1[1]).lineTo(25.5, 40.5).lineTo(31.0, 40.5).lineTo(31.0, az1)
+            .lineTo(19.5, az1).lineTo(19.5, 42.0).lineTo(18.5, 42.0).lineTo(18.5, tz1)
+            .lineTo(tx0, tz1).close().extrude(SEAR_Y1 - SEAR_Y0).val())
+    body = prof.rotate(cq.Vector(0, 0, 0), cq.Vector(1, 0, 0), 90).translate(cq.Vector(0, -SEAR_Y0, 0))
+    body = body.fuse(box(ax0, ax1, -ay, ay, az0, az1))                    # pad lat (y ±30)
+    body = body.cut(cyl(SEAR_PIN_R, SEAR_T + 4, base=(px, SEAR_Y0 - 2, pz), direction=(0, 1, 0)))
     return body.clean()
 
 
 # ---------------------------------------------------------------- levers
 def lever(side: str) -> cq.Shape:
-    """Pârghie plată în L. Ambele apasă pad-ul zăvorului (x 30..40), dar cu pivoți diferiți:
-    L: pad sub butonul stâng (x -68..-48), grindă la y 14..22, pin la (-2, 27) → braț 60/40.
-    R: pad sub butonul drept (x 48..68), grindă la y -22..-14 (x 30..62), pin la (45.8, 27) → braț 16.2/10.8."""
+    """Pârghie plată în L, profil extrudat 8 mm. Filetele vin din Fusion:
+    stânga = R15 la colțul interior + R4 pe colțurile pad-ului; dreapta = R2 + pad 1 mm mai îngust."""
     if side == "l":
-        body = box(-LEV_OUT, -48.0, -17.0, BEAM_Y + 4.0, LEV_Z0, LEV_Z1)          # pad + legătură la grindă
-        body = body.fuse(box(-56.0, LEV_TIP_X, BEAM_Y - 4.0, BEAM_Y + 4.0, LEV_Z0, LEV_Z1))
+        outline = [(-LEV_OUT, -17.0), (LEV_L_PAD_X0, -17.0), (LEV_L_PAD_X0, 23.0),
+                   (LEV_TIP_X, 23.0), (LEV_TIP_X, 31.0), (-LEV_OUT, 31.0)]
+        fillets = {(LEV_L_PAD_X0, 23.0): LEV_L_FILLET,
+                   (-LEV_OUT, -17.0): LEV_L_PAD_R, (LEV_L_PAD_X0, -17.0): LEV_L_PAD_R,
+                   (-LEV_OUT, 31.0): LEV_L_PAD_R}
         lx, lz = LEV_PIVOT_L
         yc = BEAM_Y
     else:
-        body = box(49.5, LEV_OUT, -BEAM_Y - 4.0, 17.0, LEV_Z0, LEV_Z1)
-        body = body.fuse(box(30.0, 62.0, -BEAM_Y - 4.0, -BEAM_Y + 4.0, LEV_Z0, LEV_Z1))
+        outline = [(30.0, -31.0), (30.0, LEV_R_BEAM_Y), (LEV_R_PAD_X0, LEV_R_BEAM_Y),
+                   (LEV_R_PAD_X0, 17.0), (LEV_OUT, 17.0), (LEV_OUT, -31.0)]
+        fillets = {(LEV_R_PAD_X0, LEV_R_BEAM_Y): LEV_R_FILLET}
         lx, lz = LEV_PIVOT_R
         yc = -BEAM_Y
+    body = cq.Workplane("XY").workplane(offset=LEV_Z0).polyline(outline).close().extrude(LEV_Z1 - LEV_Z0).val()
+    for (fx, fy), r in fillets.items():
+        sel = cq.selectors.BoxSelector((fx - 0.6, fy - 0.6, LEV_Z0 - 1), (fx + 0.6, fy + 0.6, LEV_Z1 + 1))
+        body = cq.Workplane(obj=body).edges(sel).fillet(r).val()
     body = body.cut(cyl(SEAR_PIN_R, 16.0, base=(lx, yc - 8, lz), direction=(0, 1, 0)))
     return body.clean()
 
@@ -408,7 +462,7 @@ def assembly() -> cq.Assembly:
         ("lid", lid()),
         ("spring", spring().translate(cq.Vector(0, 0, FLOOR + SPRING["wire"] / 2.0))),
         ("piston", piston().translate(cq.Vector(0, 0, PISTON_ARMED_Z))),
-        ("platform", platform().translate(cq.Vector(0, 0, PISTON_ARMED_Z + PLATE_T + STEM_LEN))),
+        ("platform", platform().translate(cq.Vector(0, 0, PISTON_ARMED_Z + PLAT_OFFSET))),
         ("latch", latch()),
         ("lever_l", lever("l")),
         ("lever_r", lever("r")),
@@ -417,7 +471,7 @@ def assembly() -> cq.Assembly:
         ("pin_lever_r", _pin_y(22.0).translate(cq.Vector(rx, -BEAM_Y - 11.0, rz))),
         ("button_l", button().translate(cq.Vector(-BTN_X, 0, LID_Z1))),
         ("button_r", button().translate(cq.Vector(BTN_X, 0, LID_Z1))),
-        ("mic", mic().translate(cq.Vector(0, 0, PISTON_ARMED_Z + PISTON_TOTAL))),
+        ("mic", mic().translate(cq.Vector(0, 0, MIC_ARMED_Z))),
     ]
     assy = cq.Assembly(name="flymic")
     for name, shape in items:

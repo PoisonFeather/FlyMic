@@ -367,18 +367,19 @@ if (helpDlg) {
 function startGame() {
   if (lobby.code) {
     // oricum ar porni jocul, telefoanele trebuie anunțate: trimite echipele (formate din lobby sau acum)
-    if (!lobby.teams) {
-      const names = lobby.players.slice();
-      for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
-      const n = Math.max(2, Math.min(4, tempCount));
-      lobby.teams = Array.from({ length: n }, () => []);
-      names.forEach((nm, i) => lobby.teams[i % n].push(nm));
+    if (!lobby.teams && lobby.players.length >= 2) {
+      // fiecare jucător = echipa lui (numele jucătorului), maximum 4 echipe
+      lobby.teams = lobby.players.slice(0, 4).map((nm) => [nm]);
     }
-    const teams = lobby.teams;
-    fetch(`/api/room/${lobby.code}/teams`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ teams, names: tempNames.slice(0, tempCount) }),
-    }).catch(() => {});
+    if (lobby.teams) {
+      tempCount = lobby.teams.length;
+      tempNames = lobby.teams.map((t, i) => t[0] || `Echipa ${i + 1}`);
+      saveSetup();
+      fetch(`/api/room/${lobby.code}/teams`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ teams: lobby.teams, names: tempNames }),
+      }).catch(() => {});
+    }
   }
   songs = filterSongs(allSongs, filters);
   if (songs.length < 15) {
@@ -714,7 +715,7 @@ function lobbyHTML() {
     ${lobby.code ? `<input readonly id="lbLink" value="${esc(link)}">` : ''}
     <button class="btn" id="lbMake">${lobby.code ? 'Link nou' : 'Creează link pentru jucători'}</button>
     <p class="small" id="lbPlayers">Jucători: ${list}</p>
-    <button class="btn" id="lbTeams" ${lobby.players.length < 2 ? 'disabled' : ''}>Formează echipe random (${tempCount})</button>`;
+    <button class="btn" id="lbTeams" ${lobby.players.length < 2 ? 'disabled' : ''}>Confirmă echipele (un jucător = o echipă)</button>`;
 }
 function wireLobby() {
   drawInviteQr();
@@ -734,10 +735,7 @@ function wireLobby() {
           const dd = await rr.json();
           if (dd.players.length !== lobby.players.length) {
             lobby.players = dd.players;
-            const el = $('#lbPlayers');
-            if (el) el.textContent = 'Jucători: ' + dd.players.join(', ');
-            const tb = $('#lbTeams');
-            if (tb) tb.disabled = dd.players.length < 2;
+            renderSetup();   // re-randează: cardul trece automat pe „Echipe: Robica · Noel"
           }
         } catch {}
       }, 1500);
@@ -745,17 +743,14 @@ function wireLobby() {
   };
   const tb = $('#lbTeams');
   if (tb) tb.onclick = async () => {
-    const names = lobby.players.slice();
-    for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
-    const n = Math.max(2, Math.min(4, tempCount));
-    const teams = Array.from({ length: n }, () => []);
-    names.forEach((nm, i) => teams[i % n].push(nm));
-    tempNames = teams.map((t, i) => t[0] || `Echipa ${i + 1}`);
-    tempCount = n;
+    const teams = lobby.players.slice(0, 4).map((nm) => [nm]);
+    if (teams.length < 2) return;
+    tempNames = teams.map((t) => t[0]);
+    tempCount = teams.length;
     lobby.teams = teams;
     saveSetup();
     try { await fetch(`/api/room/${lobby.code}/teams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ teams, names: tempNames }) }); } catch {}
-    flash = `Echipe: ${teams.map((t, i) => `${tempNames[i]} (${t.join(', ')})`).join(' · ')}`;
+    flash = `Echipe: ${teams.map((t) => t[0]).join(' · ')}`;
     renderSetup();
   };
 }
@@ -793,11 +788,15 @@ function wireRestart() {
 
 function renderSetup() {
   const optsOpen = !!app.querySelector('details.options[open]');
-  const inputs = [...Array(tempCount).keys()]
-    .map((i) => `<label for="n${i}">Echipa ${i + 1}</label>
+  const autoTeams = lobby.code && lobby.players.length >= 2 && !lobby.teams;
+  if (autoTeams) { tempCount = Math.min(4, lobby.players.length); tempNames = lobby.players.slice(0, 4); }
+  const inputs = autoTeams
+    ? `<p class="auto-teams">Echipe:<b> ${lobby.players.slice(0, 4).map((n) => esc(n)).join(' · ')}</b>${lobby.players.length > 4 ? ` (+${lobby.players.length - 4} în plus, joacă pe echipele lor)` : ''}</p>`
+    : [...Array(tempCount).keys()]
+      .map((i) => `<label for="n${i}">Echipa ${i + 1}</label>
       <input type="text" id="n${i}" value="${esc(tempNames[i])}" maxlength="16">`)
-    .join('');
-  const seg = [2, 3, 4]
+      .join('');
+  const seg = autoTeams ? '' : [2, 3, 4]
     .map((n) => `<button type="button" class="seg-btn${n === tempCount ? ' seg-on' : ''}" data-count="${n}">${n} echipe</button>`)
     .join('');
   app.innerHTML = `
@@ -809,8 +808,7 @@ function renderSetup() {
     </header>
     ${flash ? `<p class="flash">${esc(flash)}</p>` : ''}
     <div class="card">
-      <label class="first">Câte echipe jucător?</label>
-      <div class="seg" id="teamCount">${seg}</div>
+      ${autoTeams ? '' : `<label class="first">Câte echipe jucător?</label>\n      <div class="seg" id="teamCount">${seg}</div>`}
       ${inputs}
       <button class="btn btn-primary btn-big" id="start">Începe jocul</button>
       <p class="hint">Fiecare echipă primește o piesă de start cu anul vizibil. Primul la ${R.WIN_CARDS} piese ordonate corect câștigă.</p>
