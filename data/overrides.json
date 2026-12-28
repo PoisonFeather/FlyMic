@@ -1,16 +1,48 @@
 {
-  "s0002": { "year": 1965, "note": "The Walker Brothers — Make It Easy on Yourself (original 1965, nu 1951)" },
-  "_artists": {
-    "korn": { "group": true },
-    "greta van fleet": { "group": true },
-    "rise against": { "group": true },
-    "dio": { "group": true },
-    "godsmack": { "group": true },
-    "stone sour": { "group": true },
-    "electric callboy": { "group": true },
-    "bullet for my valentine": { "group": true },
-    "alice cooper": { "group": true },
-    "papa roach": { "group": true },
-    "three days grace": { "group": true }
+ "s0002": {
+  "year": 1965,
+  "note": "The Walker Brothers — Make It Easy on Yourself (original 1965, nu 1951)"
+ },
+ "_artists": {
+  "korn": {
+   "group": true
+  },
+  "greta van fleet": {
+   "group": true
+  },
+  "rise against": {
+   "group": true
+  },
+  "dio": {
+   "group": true
+  },
+  "godsmack": {
+   "group": true
+  },
+  "stone sour": {
+   "group": true
+  },
+  "electric callboy": {
+   "group": true
+  },
+  "bullet for my valentine": {
+   "group": true
+  },
+  "alice cooper": {
+   "group": true
+  },
+  "papa roach": {
+   "group": true
+  },
+  "three days grace": {
+   "group": true
+  },
+  "gipsy kings": {
+   "group": true
   }
+ },
+ "p-923131c4b7": {
+  "year": 1989,
+  "note": "Volare – album Mosaïque (28 apr 1989); anul din Library.xml era de pe o compilație din 2019"
+ }
 }

@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
+import { checkAnswer, checkArtist } from '../public/js/answer.mjs';
 import { promisify } from 'node:util';
 import { detectPlaylistUrl } from './playlist.mjs';
 
@@ -267,10 +268,10 @@ export function createApp({ dataDir, songs, previewService }) {
     if (Date.now() - r.at > ROOM_TTL) { rooms.delete(k); return null; }
     return r;
   };
-  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null });
+  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, state: r.state ?? null, answers: (r.answers ?? []).slice(-5) });
   app.post('/api/room', (req, res) => {
     const code = mkCode();
-    rooms.set(code, { at: Date.now(), players: [], started: false, teams: null, teamNames: null });
+    rooms.set(code, { at: Date.now(), players: [], started: false, teams: null, teamNames: null, state: null, answers: [] });
     res.json({ code });
   });
   app.get('/api/room/:code', (req, res) => {
@@ -294,6 +295,42 @@ export function createApp({ dataDir, songs, previewService }) {
     r.teamNames = Array.isArray(req.body?.names) ? req.body.names.slice(0, 4).map((x) => String(x)) : null;
     r.started = Boolean(r.teams?.length);
     res.json({ ok: true, ...roomView(r) });
+  });
+
+  // gazda anunță ce provocare e în curs (fără spoilere: doar culoarea + echipa care răspunde + id-ul piesei)
+  app.post('/api/room/:code/state', (req, res) => {
+    const r = getRoom(req.params.code);
+    if (!r) return res.status(404).json({ error: 'camera nu exista' });
+    const b = req.body ?? {};
+    if (b.clear) { r.state = null; r.answers = []; return res.json({ ok: true, ...roomView(r) }); }
+    r.state = {
+      phase: String(b.phase || ''),
+      colour: ['pink', 'blue', 'green', 'yellow'].includes(b.colour) ? b.colour : null,
+      answering: Number.isInteger(b.answering) ? b.answering : null,
+      songId: String(b.songId || ''),
+      at: Date.now(),
+    };
+    r.answers = [];
+    res.json({ ok: true, ...roomView(r) });
+  });
+  // răspunsul trimis de pe telefon: serverul validează (are piesa în catalog) și îl pune în listă pentru gazdă
+  app.post('/api/room/:code/answer', (req, res) => {
+    const r = getRoom(req.params.code);
+    if (!r) return res.status(404).json({ error: 'camera nu exista' });
+    const st = r.state;
+    if (!st || st.phase !== 'challenge' || !st.colour) return res.status(409).json({ error: 'nu e niciun răspuns de dat acum' });
+    const name = String(req.body?.name || '').trim();
+    const guess = String(req.body?.guess || '').trim().slice(0, 120);
+    const myTeam = (r.teams ?? []).findIndex((t) => (t ?? []).some((n) => String(n).toLowerCase() === name.toLowerCase()));
+    if (myTeam < 0 || myTeam !== st.answering) return res.status(403).json({ error: 'răspunde altă echipă' });
+    const song = byId.get(st.songId);
+    if (!song) return res.status(409).json({ error: 'piesa nu e în catalog' });
+    let ok = null;
+    if (st.colour === 'pink') ok = checkAnswer('title', guess, song.title);
+    else if (st.colour === 'blue') ok = checkArtist(guess, song.artist);
+    else if (st.colour === 'green') ok = (guess === 'group') === Boolean(song.group);
+    r.answers = [...(r.answers ?? []), { name, guess, ok, at: Date.now() }].slice(-10);
+    res.json({ ok, ...roomView(r) });
   });
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'not found' }));

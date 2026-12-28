@@ -513,24 +513,77 @@ function renderJoin(code) {
   const saved = localStorage.getItem('flymic.player');
   if (saved) $('#jName').value = saved;
 }
+let phoneAskKey = '';
+function renderPhoneAsk(code, name, d) {
+  const st = d.state;
+  const key = `${st.songId}|${st.colour}|${st.at}`;
+  if (key === phoneAskKey) return;
+  phoneAskKey = key;
+  const box = $('#jAsk');
+  if (!box) return;
+  const ch = R.CHALLENGES[st.colour] || {};
+  let body = '';
+  if (st.colour === 'pink' || st.colour === 'blue') {
+    const ph = st.colour === 'pink' ? 'Titlul piesei…' : 'Artistul / trupa…';
+    body = `<input id="pIn" class="inp" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}">
+      <button class="btn btn-primary" id="pGo">Trimite</button>
+      <p class="small muted" id="pMsg"></p>`;
+  } else if (st.colour === 'green') {
+    body = `<div class="row"><button class="btn btn-big" id="pGroup">Grup/Trupă</button><button class="btn btn-big" id="pSolo">Solo artist</button></div>
+      <p class="small muted" id="pMsg"></p>`;
+  } else {
+    body = `<p class="center">Cântă sau fredonează ~5 secunde, apoi spune gazdei.</p>`;
+  }
+  box.innerHTML = `<div class="chal bg-${st.colour}"><div class="lbl">Rândul echipei tale: ${esc(ch.label || 'Răspunde')}</div><div class="hint">${esc(ch.hint || '')}</div></div>${body}`;
+  const send = async (guess) => {
+    const msg = $('#pMsg');
+    try {
+      const r = await fetch(`/api/room/${code}/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, guess }) });
+      const res = await r.json();
+      if (!r.ok) { if (msg) msg.textContent = res.error || 'eroare'; return; }
+      if (res.ok === true) { if (msg) msg.textContent = 'Corect! Gazda continuă jocul.'; }
+      else if (res.ok === false) { if (msg) msg.textContent = 'Nu e destul de aproape — mai încearcă.'; }
+    } catch { if (msg) msg.textContent = 'Nu am putut trimite.'; }
+  };
+  const go = $('#pGo');
+  if (go) {
+    go.onclick = () => send(($('#pIn').value || '').trim());
+    const inp = $('#pIn');
+    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } };
+  }
+  const g = $('#pGroup'); if (g) g.onclick = () => send('group');
+  const so = $('#pSolo'); if (so) so.onclick = () => send('solo');
+}
 function waitJoin(code, name) {
   app.innerHTML = `<header class="hero">
       <span class="hero-mark" aria-hidden="true">${SVG.vinyl}</span>
       <h1>FlyMic</h1>
       <p class="tagline">Salut, <b>${esc(name)}</b>! Ești în cameră <b>${esc(code)}</b>.</p>
     </header>
-    <p class="center muted" id="jTeam">Așteaptă să înceapă jocul…</p>`;
+    <p class="center muted" id="jTeam">Așteaptă să înceapă jocul…</p>
+    <div id="jAsk"></div>`;
   const tick = async () => {
     try {
       const r = await fetch(`/api/room/${code}`);
       if (!r.ok) return;
       const d = await r.json();
       if (d.teams) {
-        const my = d.teams.findIndex((t) => t.some((n) => n.toLowerCase() === name.toLowerCase()));
-        $('#jTeam').innerHTML = my >= 0
-          ? `Ești în <b>${esc((d.teamNames && d.teamNames[my]) || d.teams[my][0] || `Echipa ${my + 1}`)}</b>: ${esc(d.teams[my].join(', '))}<br>Jocul a început — distracție!`
+        const my = d.teams.findIndex((t) => (t || []).some((n) => String(n).toLowerCase() === name.toLowerCase()));
+        const tn = (d.teamNames && d.teamNames[my]) || (d.teams[my] && d.teams[my][0]) || `Echipa ${my + 1}`;
+        const jt = $('#jTeam');
+        if (jt) jt.innerHTML = my >= 0
+          ? `Ești în <b>${esc(tn)}</b>: ${esc((d.teams[my] || []).join(', '))}`
           : 'Jocul a început!';
-        clearInterval(joinTimer);
+        const ask = $('#jAsk');
+        if (ask) {
+          if (d.state && d.state.phase === 'challenge' && d.state.colour) {
+            if (my === d.state.answering) renderPhoneAsk(code, name, d);
+            else {
+              ask.innerHTML = `<p class="center muted">Răspunde ${esc((d.teamNames && d.teamNames[d.state.answering]) || `echipa ${d.state.answering + 1}`)}…</p>`;
+              phoneAskKey = '';
+            }
+          } else { ask.innerHTML = ''; phoneAskKey = ''; }
+        }
       }
     } catch {}
   };
@@ -573,6 +626,7 @@ function wireLobby() {
       const r = await fetch('/api/room', { method: 'POST' });
       const d = await r.json();
       lobby = { code: d.code, players: [], timer: null, teams: null };
+      try { localStorage.setItem('flymic.room.v1', d.code); } catch {}
       renderSetup();
       lobby.timer = setInterval(async () => {
         try {
@@ -908,8 +962,60 @@ function renderChallenge() {
       hintBtn.textContent = lvl < B.length ? 'Mai puțin blur' : 'Indiciu: poza artistului';
     };
   }
+  if (lobby.code && lobby.teams) {
+    const line = document.createElement('p');
+    line.id = 'roomAns';
+    line.className = 'small muted center';
+    app.appendChild(line);
+    pushChallengeState();
+  } else {
+    clearRoomState();
+  }
   wireAnswer();
   wireRestart();
+}
+
+// ---------- sincronizare cu telefoanele (camera) ----------
+let roomAnswerTimer = null;
+let roomStateAt = 0;
+function stopRoomAnswerPoll() {
+  if (roomAnswerTimer) { clearInterval(roomAnswerTimer); roomAnswerTimer = null; }
+}
+function clearRoomState() {
+  stopRoomAnswerPoll();
+  if (!lobby.code || !roomStateAt) return;
+  roomStateAt = 0;
+  fetch(`/api/room/${lobby.code}/state`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clear: true }) }).catch(() => {});
+}
+function pushChallengeState() {
+  if (!lobby.code) return;
+  roomStateAt = Date.now();
+  fetch(`/api/room/${lobby.code}/state`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ phase: 'challenge', colour: game.colour, answering: game.answering, songId: game.current }),
+  }).catch(() => {});
+  stopRoomAnswerPoll();
+  roomAnswerTimer = setInterval(async () => {
+    if (!game || game.phase !== 'challenge' || !lobby.code) { stopRoomAnswerPoll(); return; }
+    try {
+      const r = await fetch(`/api/room/${lobby.code}`);
+      if (!r.ok) return;
+      const d = await r.json();
+      const list = (d.answers || []).filter((a) => a.at > roomStateAt);
+      const last = list[list.length - 1];
+      if (!last) return;
+      roomStateAt = last.at;
+      const line = $('#roomAns');
+      const team = game.names[game.answering];
+      if (last.ok === true) {
+        if (line) line.textContent = `${team} a răspuns „${last.guess}" — corect!`;
+        clearRoomState();
+        answerAndRender(true);
+      } else if (line) {
+        line.textContent = `${team} a răspuns „${last.guess}" — nu e aproape. Mai încearcă.`;
+      }
+    } catch {}
+  }, 1500);
 }
 
 // răspunsul pe culori: roz = scrie titlul, albastru = scrie artistul, verde = alege Grup/Trupă sau Solo
@@ -1081,6 +1187,7 @@ function renderWon() {
 }
 
 function render() {
+  if (!game || game.phase !== 'challenge') clearRoomState();
   restartArm = 0;
   if (!game) return renderSetup();
   switch (game.phase) {
@@ -1101,6 +1208,16 @@ function render() {
     try {
       const c = await fetch('/api/config');
       if (c.ok) publicUrl = (await c.json()).publicUrl || null;
+    } catch {}
+    try {
+      const savedCode = localStorage.getItem('flymic.room.v1');
+      if (savedCode) {
+        const rr = await fetch(`/api/room/${savedCode}`);
+        if (rr.ok) {
+          const d = await rr.json();
+          lobby = { code: savedCode, players: d.players || [], timer: null, teams: d.teams || null };
+        } else localStorage.removeItem('flymic.room.v1');
+      }
     } catch {}
     const r = await fetch('/api/catalog');
     const data = await r.json();
