@@ -23,6 +23,8 @@ const PRESETS = [
 ];
 let filters = { artists: '', decades: [], genres: [] };
 let buzzMode = false;
+let autoMode = false;
+let hostName = '';
 try { const f = JSON.parse(localStorage.getItem(FILTER_KEY)); if (f && typeof f === 'object') filters = { artists: f.artists || '', decades: f.decades || [], genres: f.genres || [] }; } catch {}
 let lobby = { code: null, players: [], timer: null };
 function saveFilters() { try { localStorage.setItem(FILTER_KEY, JSON.stringify(filters)); } catch {} }
@@ -835,6 +837,10 @@ function renderSetup() {
         <h3 class="opt-title">Mod de joc</h3>
         <label class="check-row"><input type="checkbox" id="buzzChk"${buzzMode ? ' checked' : ''}> Fără lansator fizic — apasă pe microfon în app</label>
         <p class="small muted">Primul care apasă „🎤 Prinde microfonul" pe telefonul lui primește microfonul. Merge cu cameră + echipe formate.</p>
+        <label class="check-row"><input type="checkbox" id="autoChk"${autoMode ? ' checked' : ''}> Auto-pilot — rundele merg singure (lansare + runda următoare)</label>
+        <label class="small">Numele tău (joci și tu, de pe telefonul acesta)</label>
+        <div class="row"><input id="lbMe" class="inp" autocomplete="off" value="${esc(hostName)}" placeholder="ex: Andrei"><button class="btn" id="lbMeGo">Intru și eu</button></div>
+        <p class="small muted" id="lbMeMsg"></p>
       </div>
       <div class="opt-block addpl">
         <h3 class="opt-title">Playlist Spotify</h3>
@@ -876,6 +882,25 @@ function renderSetup() {
     if (rm) removeArtist(rm.dataset.artRm);
   });
   $('#fArt') && ($('#fArt').oninput = (e) => { filters.artists = e.target.value; saveFilters(); updCount(); });
+  const autoChk = $('#autoChk');
+  if (autoChk) autoChk.onchange = () => {
+    autoMode = autoChk.checked;
+    try { localStorage.setItem('flymic.auto.v1', autoMode ? '1' : '0'); } catch {}
+  };
+  const lbMeGo = $('#lbMeGo');
+  if (lbMeGo) lbMeGo.onclick = async () => {
+    const nm = ($('#lbMe').value || '').trim();
+    if (!nm) return;
+    if (!lobby.code) return ($('#lbMeMsg').textContent = 'Creează întâi camera.');
+    hostName = nm;
+    try { localStorage.setItem('flymic.hostname.v1', nm); } catch {}
+    const r = await fetch(`/api/room/${lobby.code}/join`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: nm }) });
+    if (r.ok) {
+      if (!lobby.players.some((x) => x.toLowerCase() === nm.toLowerCase())) lobby.players.push(nm);
+      $('#lbMeMsg').textContent = `Okay, ${nm} — ești în joc.`;
+      setTimeout(() => renderSetup(), 500);
+    } else $('#lbMeMsg').textContent = 'Nu am putut intra.';
+  };
   const buzzChk = $('#buzzChk');
   if (buzzChk) buzzChk.onchange = () => {
     buzzMode = buzzChk.checked;
@@ -956,14 +981,14 @@ function renderListening() {
     ${scoreHTML()}
     ${stepHTML(1, 'Pasul 1 din 5')}
     <h2 class="headline">Ascultă piesa</h2>
-    <p class="lead">Cine o recunoaște apasă pe butonul de pe bază.</p>
+    <p class="lead">${autoPilot() && buzzMode ? 'Ascultă — când se lansează, primul care apasă pe microfon în app prinde piesa.' : 'Cine o recunoaște apasă pe butonul de pe bază.'}</p>
     <div class="card player">
       <div class="progress"><i id="pg"></i></div>
       <p class="status" id="audioStatus">…</p>
       <button class="btn btn-big" id="playBtn">${SVG.play} Ascultă piesa</button>
     </div>
-    ${spinning ? `<div class="wheel bg-pink" id="wheel"><div class="record"><span class="lbl">ROZ</span></div></div>` : `<button class="btn btn-primary btn-big" id="launch">${SVG.mic} Am recunoscut — LANSAT!</button>`}
-    ${spinning ? '' : `<button class="btn btn-ghost" id="skip">Nimeni nu apasă → piesa următoare</button>`}
+    ${spinning ? `<div class="wheel bg-pink" id="wheel"><div class="record"><span class="lbl">ROZ</span></div></div>` : autoPilot() ? `<p class="center muted" id="autoWait">🎡 Se lansează automat…</p>` : `<button class="btn btn-primary btn-big" id="launch">${SVG.mic} Am recunoscut — LANSAT!</button>`}
+    ${spinning || autoPilot() ? '' : `<button class="btn btn-ghost" id="skip">Nimeni nu apasă → piesa următoare</button>`}
     ${restartHTML()}`;
 
   // după reload în mijlocul rundei, audio nu are src: îl pregătim pentru butonul „Ascultă piesa”
@@ -972,6 +997,10 @@ function renderListening() {
     audio.src = `/api/preview/${game.current}`;
   }
   $('#playBtn').onclick = playOrReplay;
+  if (autoPilot() && !spinning) {
+    if (audio.paused) setTimeout(() => { if (game && game.phase === 'listening' && audio.paused) playOrReplay(); }, 300);
+    setTimeout(() => { if (game && game.phase === 'listening' && !spinning) doLaunch(); }, 2500);
+  }
   const launch = $('#launch');
   if (launch) launch.onclick = doLaunch;
   const skip = $('#skip');
@@ -992,6 +1021,7 @@ function renderCatch() {
     <p class="center"><span class="pill bg-${game.colour}">${LABELS[game.colour]}</span></p>
     <p class="lead">Culoarea bazei → provocarea: <b>${esc(ch.label)}</b></p>
     ${buzzMode && lobby.code && lobby.teams ? '<p class="center"><span class="pill">🎤 Pe telefoane: primul care apasă „Prinde microfonul"</span></p>' : ''}
+    ${buzzMode && lobby.code && lobby.teams && hostName && myTeamIndex() >= 0 ? `<button class="btn btn-primary btn-big" id="hostBuzz">🎤 Prinde microfonul (${esc(hostName)})</button><p class="small muted center" id="hostBuzzMsg"></p>` : ''}
     ${buttons}
     <button class="btn btn-ghost" id="miss">A căzut microfonul — reia lansarea</button>
     ${restartHTML()}`;
@@ -1003,6 +1033,16 @@ function renderCatch() {
     };
   });
   pushCatchState();
+  const hb = $('#hostBuzz');
+  if (hb) hb.onclick = async () => {
+    try {
+      const r = await fetch(`/api/room/${lobby.code}/buzz`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: hostName }) });
+      const d = await r.json();
+      if (!r.ok) { $('#hostBuzzMsg').textContent = d.error || 'nope'; return; }
+      if (d.won) { $('#hostBuzzMsg').textContent = 'Ai prins microfonul!'; }
+      else $('#hostBuzzMsg').textContent = `A prins ${d.buzz.name}.`;
+    } catch {}
+  };
   $('#miss').onclick = () => {
     game = R.missedCatch(game);
     save();
@@ -1167,6 +1207,11 @@ function pushChallengeState() {
     body: JSON.stringify({ phase: 'challenge', colour: game.colour, answering: game.answering, songId: game.current }),
   }).catch(() => {});
   roomPollStart();
+}
+const autoPilot = () => autoMode && !!lobby.code && !!lobby.teams;
+function myTeamIndex() {
+  if (!hostName || !lobby.teams) return -1;
+  return lobby.teams.findIndex((t) => (t || []).some((n) => String(n).toLowerCase() === hostName.toLowerCase()));
 }
 function pushCatchState() {
   if (!lobby.code || !lobby.teams || !buzzMode) return;
@@ -1340,6 +1385,12 @@ function renderRevealed() {
     save();
     nextSong(); // trage piesa următoare și pornește muzica din același tap
   };
+  if (autoPilot()) {
+    setTimeout(() => {
+      const b = $('#next');
+      if (b && game && game.phase === 'revealed') b.click();
+    }, 5000);
+  }
   wireRestart();
 }
 
@@ -1440,7 +1491,11 @@ function render() {
     app.innerHTML = '<p class="center">Nu am putut încărca catalogul.</p>';
     return;
   }
-  try { buzzMode = localStorage.getItem('flymic.buzz.v1') === '1'; } catch {}
+  try {
+    buzzMode = localStorage.getItem('flymic.buzz.v1') === '1';
+    autoMode = localStorage.getItem('flymic.auto.v1') === '1';
+    hostName = localStorage.getItem('flymic.hostname.v1') || '';
+  } catch {}
   game = load();
   if (game) {
     let ok = false;
