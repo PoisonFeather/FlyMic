@@ -256,6 +256,7 @@ export function createApp({ dataDir, songs, previewService }) {
   // ---- cameră pentru jucători (fiecare își pune numele pe telefon, hostul face echipe random) ----
   const rooms = new Map();
   const BUZZ_DELAY = 3000;
+const CHAL_MS = 15000;
 const ROOM_TTL = 4 * 3600 * 1000;
   const mkCode = () => {
     let c;
@@ -278,7 +279,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
     }
     return st;
   };
-  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, buzz: r.buzz ?? null, dunno: r.dunno ?? [], dunnoAll: (r.teams ?? []).flat().length > 0 && (r.teams ?? []).flat().every((n) => (r.dunno ?? []).some((d) => String(d).toLowerCase() === String(n).toLowerCase())), buzzIn: r.state?.phase === 'catch' ? Math.max(0, (r.state.at + BUZZ_DELAY) - Date.now()) : 0, state: stateView(r), answers: (r.answers ?? []).slice(-5) });
+  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, buzz: r.buzz ?? null, dunno: r.dunno ?? [], dunnoAll: (r.teams ?? []).flat().length > 0 && (r.teams ?? []).flat().every((n) => (r.dunno ?? []).some((d) => String(d).toLowerCase() === String(n).toLowerCase())), buzzIn: r.state?.phase === 'catch' ? Math.max(0, (r.state.at + BUZZ_DELAY) - Date.now()) : 0, answerIn: r.state?.phase === 'challenge' ? Math.max(0, (r.state.at + CHAL_MS) - Date.now()) : 0, state: stateView(r), answers: (r.answers ?? []).slice(-5) });
   app.post('/api/room', (req, res) => {
     const code = mkCode();
     rooms.set(code, { at: Date.now(), players: [], started: false, teams: null, teamNames: null, score: null, buzz: null, dunno: [], state: null, answers: [] });

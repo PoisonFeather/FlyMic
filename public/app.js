@@ -651,6 +651,7 @@ function renderPhoneAsk(code, name, d) {
     const ph = st.colour === 'pink' ? 'Titlul piesei…' : 'Artistul / trupa…';
     body = `<input id="pIn" class="inp" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}">
       <button class="btn btn-primary" id="pGo">Trimite</button>
+      <p class="small muted" id="pTimer"></p>
       <p class="small muted" id="pMsg"></p>
       <button class="btn btn-ghost" id="pHint">💡 Indiciu: poza artistului</button>
       <div class="hint-art" id="pHintBox" hidden><img id="pHintImg" alt="" decoding="async"></div>`;
@@ -676,6 +677,18 @@ function renderPhoneAsk(code, name, d) {
     go.onclick = () => send(($('#pIn').value || '').trim());
     const inp = $('#pIn');
     inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } };
+  }
+  const pTimer = $('#pTimer');
+  if (pTimer && d.answerIn > 0) {
+    const dl = Date.now() + d.answerIn;
+    const upd = () => {
+      const el = $('#pTimer');
+      if (!el) return;
+      const left = Math.max(0, Math.ceil((dl - Date.now()) / 1000));
+      el.textContent = left > 0 ? `⏱ ${left}s` : '⏱ timpul a expirat';
+      if (left > 0) setTimeout(upd, 500);
+    };
+    upd();
   }
   const ph = $('#pHint');
   if (ph) {
@@ -730,8 +743,20 @@ function waitJoin(code, name) {
           } else if (d.state && (d.state.phase === 'challenge' || d.state.phase === 'place')) {
             if (my === d.state.answering) renderPhoneAsk(code, name, d);
             else {
-              ask.innerHTML = `<p class="center muted">Răspunde ${esc((d.teamNames && d.teamNames[d.state.answering]) || `echipa ${d.state.answering + 1}`)}…</p>`;
-              phoneAskKey = '';
+              const k2 = `wait|${d.state.phase}|${d.state.at}`;
+              if (k2 !== phoneAskKey) {
+                phoneAskKey = k2;
+                const act = d.state.phase === 'place' ? 'așează piesa pe timeline' : 'răspunde';
+                ask.innerHTML = `<p class="center muted">${esc((d.teamNames && d.teamNames[d.state.answering]) || `Echipa ${d.state.answering + 1}`)} ${act}…</p><button class="btn btn-ghost" id="dunnoBtn">🤷 Nu știu piesa</button><p class="small muted center" id="dMsg"></p>`;
+                $('#dunnoBtn').onclick = async () => {
+                  try {
+                    const r = await fetch(`/api/room/${code}/dunno`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+                    const res = await r.json();
+                    const m = $('#dMsg');
+                    if (m) m.textContent = res.all ? 'Nimeni nu știe → se sare piesa.' : 'Am notat.';
+                  } catch {}
+                };
+              }
             }
           } else { ask.innerHTML = ''; phoneAskKey = ''; }
         }
@@ -839,11 +864,12 @@ function wireRestart() {
 
 function renderSetup() {
   const optsOpen = !!app.querySelector('details.options[open]');
-  const autoTeams = lobby.code && lobby.players.length >= 2 && !lobby.teams;
-  const preTeams = autoTeams ? makeTeams(lobby.players) : null;
+  const fixedTeams = !!lobby.code && Array.isArray(lobby.teams) && lobby.teams.length >= 2;
+  const autoTeams = fixedTeams || (lobby.code && lobby.players.length >= 2 && !lobby.teams);
+  const preTeams = fixedTeams ? lobby.teams : (autoTeams ? makeTeams(lobby.players) : null);
   if (autoTeams) { tempCount = preTeams.length; tempNames = preTeams.map((t) => teamLabel(t)); }
   const inputs = autoTeams
-    ? `<p class="auto-teams">${lobby.players.length} jucători → <b>${preTeams.length} echipe</b>: ${preTeams.map((t) => esc(teamLabel(t))).join(' · ')}</p>${lobby.players.length > 8 ? `<p class="small muted">Primii 8 intră în echipe; restul se alătură la o echipă.</p>` : ''}`
+    ? `<p class="auto-teams">${fixedTeams ? 'Echipe' : `${lobby.players.length} jucători → <b>${preTeams.length} echipe</b>`}: ${preTeams.map((t) => esc(teamLabel(t))).join(' · ')}</p>${lobby.players.length > 8 ? `<p class="small muted">Primii 8 intră în echipe; restul se alătură la o echipă.</p>` : ''}`
     : [...Array(tempCount).keys()]
       .map((i) => `<label for="n${i}">Echipa ${i + 1}</label>
       <input type="text" id="n${i}" value="${esc(tempNames[i])}" maxlength="16">`)
@@ -1187,6 +1213,16 @@ function renderChallenge() {
     line.className = 'small muted center';
     app.appendChild(line);
     pushChallengeState();
+    chalTimer = setTimeout(() => {
+      chalTimer = null;
+      if (!game || game.phase !== 'challenge') return;
+      const out = game.names[game.answering];
+      game = R.answer(game, false);
+      save();
+      if (game.phase === 'challenge') flash = `⏱ Timpul a expirat pentru ${out} — a doua șansă: ${game.names[game.answering]}`;
+      else flash = `⏱ Timpul a expirat pentru ${out}`;
+      render();
+    }, CHAL_MS);
   } else {
     clearRoomState();
   }
@@ -1196,6 +1232,8 @@ function renderChallenge() {
 
 // ---------- sincronizare cu telefoanele (camera) ----------
 let roomAnswerTimer = null;
+let chalTimer = null;
+const CHAL_MS = 15000;
 let roomStateAt = 0;
 function stopRoomAnswerPoll() {
   if (roomAnswerTimer) { clearInterval(roomAnswerTimer); roomAnswerTimer = null; }
@@ -1224,17 +1262,17 @@ function roomPollStart() {
       const r = await fetch(`/api/room/${lobby.code}`);
       if (!r.ok) return;
       const d = await r.json();
+      const dl = $('#dunnoLine');
+      if (dl) {
+        const total = (lobby.teams || []).flat().length || 0;
+        dl.textContent = total ? `🤷 Nu știu piesa: ${(d.dunno || []).length}/${total}` : '';
+      }
+      if (d.dunnoAll) {
+        clearRoomState();
+        skipToNext('Nimeni nu știe piesa — trecem la următoarea');
+        return;
+      }
       if (game.phase === 'catch') {
-        const dl = $('#dunnoLine');
-        if (dl) {
-          const total = (lobby.teams || []).flat().length || 0;
-          dl.textContent = total ? `🤷 Nu știu piesa: ${(d.dunno || []).length}/${total}` : '';
-        }
-        if (d.dunnoAll) {
-          clearRoomState();
-          skipToNext('Nimeni nu știe piesa — trecem la următoarea');
-          return;
-        }
         if (!d.buzz || typeof d.buzz.team !== 'number') return;
         clearRoomState();
         game = R.catchBy(game, d.buzz.team);
@@ -1543,6 +1581,7 @@ function playFanfare() {
 }
 
 function render() {
+  if (chalTimer) { clearTimeout(chalTimer); chalTimer = null; }
   if (!game || !['challenge', 'catch', 'listening', 'revealed'].includes(game.phase)) clearRoomState();
   pushRoomScore();
   restartArm = 0;
