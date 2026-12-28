@@ -11,4 +11,5 @@ services:
     environment:
       - FLYMIC_DATA_DIR=/app/data
       - TZ=Europe/Bucharest
+      - FLYMIC_PUBLIC_URL=${FLYMIC_PUBLIC_URL:-}
     restart: unless-stopped

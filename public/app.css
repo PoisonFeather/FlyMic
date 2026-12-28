@@ -470,3 +470,8 @@ dialog.help form { margin: 0; }
 .hint-art { display: flex; justify-content: center; margin: 2px 0 8px; }
 .hint-art img { width: 200px; height: 200px; object-fit: cover; border-radius: 22px; border: 1px solid var(--edge);
   background: var(--card2); filter: blur(18px); transition: filter .3s ease; }
+
+/* cod QR pentru invitația la joc */
+.qr { display: flex; justify-content: center; margin: 10px 0 4px; }
+.qr svg { width: 210px; height: 210px; max-width: 60vw; max-height: 60vw; background: #fff; border-radius: 14px;
+  padding: 8px; border: 1px solid var(--edge); box-shadow: var(--shadow-sm); }

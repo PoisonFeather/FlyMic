@@ -37,6 +37,10 @@ export function createApp({ dataDir, songs, previewService }) {
     rebuildCatalog();
   };
 
+  app.get('/api/config', (req, res) => {
+    res.json({ publicUrl: process.env.FLYMIC_PUBLIC_URL || null });
+  });
+
   app.get('/api/health', (req, res) => {
     res.json({ ok: true, songs: currentSongs.length });
   });

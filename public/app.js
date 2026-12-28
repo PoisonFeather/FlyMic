@@ -523,16 +523,34 @@ function waitJoin(code, name) {
   tick();
 }
 
+let publicUrl = null;   // FLYMIC_PUBLIC_URL (ex. funnel Tailscale) — folosit în linkul/QR-ul invitației
+function joinLink(code) {
+  const base = (publicUrl || location.origin).replace(/\/+$/, '');
+  return `${base}/?join=${code}`;
+}
+function drawInviteQr() {
+  const el = $('#lbQr');
+  if (!el || !lobby.code) return;
+  const url = joinLink(lobby.code);
+  try {
+    const qr = window.qrcode(0, 'M');
+    qr.addData(url, 'Byte');
+    qr.make();
+    el.innerHTML = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+  } catch { el.textContent = url; }
+}
 function lobbyHTML() {
-  const link = lobby.code ? `${location.origin}/?join=${lobby.code}` : '';
+  const link = lobby.code ? joinLink(lobby.code) : '';
   const list = lobby.players.length ? lobby.players.map((n) => esc(n)).join(', ') : '— încă nimeni —';
   return `<p class="small muted">Le dai linkul, fiecare își scrie numele, apoi tragi echipele la întâmplare.</p>
+    ${lobby.code ? `<div class="qr" id="lbQr" aria-label="Cod QR pentru a intra în joc"></div>` : ''}
     ${lobby.code ? `<input readonly id="lbLink" value="${esc(link)}">` : ''}
     <button class="btn" id="lbMake">${lobby.code ? 'Link nou' : 'Creează link pentru jucători'}</button>
     <p class="small" id="lbPlayers">Jucători: ${list}</p>
     <button class="btn" id="lbTeams" ${lobby.players.length < 2 ? 'disabled' : ''}>Formează echipe random (${tempCount})</button>`;
 }
 function wireLobby() {
+  drawInviteQr();
   const mk = $('#lbMake');
   if (mk) mk.onclick = async () => {
     if (lobby.timer) { clearInterval(lobby.timer); lobby.timer = null; }
@@ -1064,6 +1082,10 @@ function render() {
 // ---------- boot ----------
 (async function boot() {
   try {
+    try {
+      const c = await fetch('/api/config');
+      if (c.ok) publicUrl = (await c.json()).publicUrl || null;
+    } catch {}
     const r = await fetch('/api/catalog');
     const data = await r.json();
     allSongs = data.songs;
