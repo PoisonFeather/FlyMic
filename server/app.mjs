@@ -53,6 +53,14 @@ export function createApp({ dataDir, songs, previewService }) {
     }
   });
 
+  // Încălzește preview-urile pentru piesele care vin (clientul trimite 4-8 id-uri).
+  app.get('/api/warm', (req, res) => {
+    const ids = String(req.query.ids ?? '').split(',').map((x) => x.trim()).filter((x) => SAFE_ID.test(x)).slice(0, 12);
+    const list = ids.map((id) => byId.get(id)).filter(Boolean);
+    if (list.length) previewService.prefetch(list);
+    res.json({ ok: true, warming: list.length });
+  });
+
   app.get('/api/preview/:id', async (req, res) => {
     const { id } = req.params;
     if (!SAFE_ID.test(id)) return res.status(404).json({ error: 'unavailable' });

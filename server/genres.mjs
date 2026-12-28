@@ -9,7 +9,8 @@ export function normGenre(raw) {
   const g = String(raw ?? '').toLowerCase();
   if (!g) return null;
   if (/metal/.test(g)) return 'metal';
-  if (/hip-hop|hip hop|rap/.test(g) && !/rock/.test(g)) return 'hiphop';
+  if (/hip-hop|hip hop|rap\b|\btrap\b|drill|grime/.test(g) && !/rock/.test(g)) return 'hiphop';
+  if (/dance.?pop|electropop|synth.?pop/.test(g)) return 'pop';
   if (/house|techno|electro|dance|edm|trance|drum and bass|drum'n'bass|dnb|dubstep|bass|ambient|synth|idm|garage|breakbeat|downtempo/.test(g)) return 'electronic';
   if (/schlager/.test(g)) return 'schlager';
   if (/rock|grunge|hard|garage rock|britpop|shoegaze|emo|post/.test(g)) {

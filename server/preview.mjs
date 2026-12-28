@@ -110,16 +110,22 @@ export function createPreviewService({ dataDir, fetchImpl = fetch, ...opts }) {
   }
 
   async function doResolve(song) {
-    for (const attempt of [tryDeezerById, tryItunes, tryDeezerSearch]) {
-      try {
-        const r = await attempt(song);
-        if (r) {
-          await writeMeta(song.id, { available: true, mime: r.mime, source: r.source, matched: r.matched });
-          return r;
-        }
-      } catch {
-        // pasul următor
-      }
+    let r = null;
+    if (song.deezerId) {
+      try { r = await tryDeezerById(song); } catch { r = null; }
+    }
+    if (!r) {
+      // iTunes și căutarea Deezer rulează în paralel: prima potrivire bună câștigă (~½ din timp)
+      r = await new Promise((resolve) => {
+        let left = 2;
+        const done = (v) => { if (v) resolve(v); else if (--left === 0) resolve(null); };
+        Promise.resolve().then(() => tryItunes(song)).then(done, () => done(null));
+        Promise.resolve().then(() => tryDeezerSearch(song)).then(done, () => done(null));
+      });
+    }
+    if (r) {
+      await writeMeta(song.id, { available: true, mime: r.mime, source: r.source, matched: r.matched });
+      return r;
     }
     await writeMeta(song.id, { available: false });
     return { available: false };

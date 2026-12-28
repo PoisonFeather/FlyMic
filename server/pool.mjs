@@ -127,11 +127,30 @@ export function buildPool({ catalog, artistTypes = {}, artistExtra = {}, yearOve
   return out;
 }
 
+/** Uniformizează genul pe artist: umple null-urile și corectează minoritățile cu genul dominant. */
+export function unifyArtistGenres(pool) {
+  const byArt = new Map();
+  for (const s of pool) {
+    const k = normalizeArtist(s.artist);
+    const m = byArt.get(k) ?? new Map();
+    if (s.genre) m.set(s.genre, (m.get(s.genre) ?? 0) + 1);
+    byArt.set(k, m);
+  }
+  for (const s of pool) {
+    const m = byArt.get(normalizeArtist(s.artist));
+    if (!m || m.size === 0) continue;
+    let best = null; let bestN = 0; let total = 0;
+    for (const [g, n] of m) { total += n; if (n > bestN) { best = g; bestN = n; } }
+    if (best && bestN / total >= 0.5) s.genre = best;
+  }
+  return pool;
+}
+
 export async function loadPool(dataDir) {
   const file = path.join(dataDir, 'pool.json');
   const pool = JSON.parse(await readFile(file, 'utf8'));
   if (!Array.isArray(pool) || pool.length === 0) {
     throw new Error(`pool.json gol sau invalid: ${file}`);
   }
-  return pool;
+  return unifyArtistGenres(pool);
 }

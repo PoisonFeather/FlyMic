@@ -1,4 +1,5 @@
 import * as R from './js/rules.mjs';
+import { checkAnswer, checkArtist } from './js/answer.mjs';
 
 const STORE_KEY = 'flymic.game.v1';
 const app = document.getElementById('app');
@@ -130,7 +131,14 @@ function renderArtistHits() {
 function updateFilterCount() {
   const n = filterSongs(allSongs, filters).length;
   const el = $('#fCount');
-  if (el) el.textContent = `${n} piese trec de filtre (din ${allSongs.length}). ` + (n < 15 ? 'Prea puține — slăbește filtrele.' : '');
+  if (el) {
+    const act = [];
+    if (filters.genres.length) act.push(`genuri: ${filters.genres.join(', ')}`);
+    if (filters.decades.length) act.push(`decenii: ${filters.decades.map((d) => `${String(d).slice(2)}s`).join(', ')}`);
+    if (filters.artists.trim()) act.push(`artiști: ${filters.artists.trim()}`);
+    el.textContent = `${n} piese trec de filtre (din ${allSongs.length}). ` + (n < 15 ? 'Prea puține — slăbește filtrele.' : '')
+      + (act.length ? `\nFiltre active: ${act.join(' · ')}` : '');
+  }
   renderArtistHits();
 }
 
@@ -377,6 +385,18 @@ function nextSong() {
   placeReady = false;
   render();
   startAudio();
+  warmNext();
+}
+function warmNext(n = 6) {
+  if (!game || !songs || !songs.length) return;
+  const used = new Set(game.used);
+  const cand = [];
+  for (let i = 0; i < 200 && cand.length < n; i++) {
+    const s = songs[Math.floor(Math.random() * songs.length)];
+    if (s && s.id !== game.current && !used.has(s.id) && !cand.includes(s.id)) cand.push(s.id);
+  }
+  if (!cand.length) return;
+  fetch(`/api/warm?ids=${cand.map(encodeURIComponent).join(',')}`).catch(() => {});
 }
 function skipToNext(msg) {
   if (!game) return;
@@ -788,10 +808,7 @@ function renderChallenge() {
     <button class="btn btn-ghost btn-answer" id="showAnswer" aria-expanded="false" aria-controls="answerBox">Arată răspunsul</button>
     <div class="answer-box" id="answerBox" role="status" aria-live="polite" hidden></div>
     ${game.colour === 'yellow' ? `<button class="btn" id="pause">Pauză muzică</button>` : ''}
-    <div class="row">
-      <button class="btn btn-big btn-good" id="ok">${SVG.check} Corect</button>
-      <button class="btn btn-big btn-bad" id="no">${SVG.xmark} Greșit</button>
-    </div>
+    ${answerUIHTML()}
     ${restartHTML()}`;
   if (game.colour === 'yellow') {
     audio.pause(); // regula: muzica se oprește înainte de a cânta/fredona
@@ -823,17 +840,71 @@ function renderChallenge() {
       ansBox.hidden = false;
     };
   }
-  $('#ok').onclick = () => {
-    game = R.answer(game, true);
-    save();
-    render();
-  };
-  $('#no').onclick = () => {
-    game = R.answer(game, false);
-    save();
-    render();
-  };
+  wireAnswer();
   wireRestart();
+}
+
+// răspunsul pe culori: roz = scrie titlul, albastru = scrie artistul, verde = alege Grupă/Solo
+function answerUIHTML() {
+  if (game.colour === 'green') {
+    return `<div class="row">
+      <button class="btn btn-big" id="pickGroup">Grupă</button>
+      <button class="btn btn-big" id="pickSolo">Solo artist</button>
+    </div>`;
+  }
+  if (game.colour === 'pink' || game.colour === 'blue') {
+    const ph = game.colour === 'pink' ? 'Scrie titlul piesei…' : 'Scrie numele artistului…';
+    return `<div class="answer-in">
+        <input id="ansIn" class="inp" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${ph}">
+        <button class="btn btn-primary" id="ansGo">Verifică</button>
+      </div>
+      <p class="small muted" id="ansMsg"></p>
+      <button class="btn btn-bad" id="no">${SVG.xmark} Nu știm — Greșit</button>`;
+  }
+  return `<div class="row">
+      <button class="btn btn-big btn-good" id="ok">${SVG.check} Corect</button>
+      <button class="btn btn-big btn-bad" id="no">${SVG.xmark} Greșit</button>
+    </div>`;
+}
+
+function answerAndRender(ok) {
+  game = R.answer(game, ok);
+  save();
+  render();
+}
+
+function wireAnswer() {
+  const okBtn = $('#ok');
+  if (okBtn) okBtn.onclick = () => answerAndRender(true);
+  const noBtn = $('#no');
+  if (noBtn) noBtn.onclick = () => answerAndRender(false);
+  const groupBtn = $('#pickGroup');
+  if (groupBtn) {
+    const s = songOf(game.current);
+    groupBtn.onclick = () => answerAndRender(Boolean(s && s.group));
+    $('#pickSolo').onclick = () => answerAndRender(Boolean(s && !s.group));
+    return;
+  }
+  const goBtn = $('#ansGo');
+  if (goBtn) {
+    const input = $('#ansIn');
+    const msg = $('#ansMsg');
+    const kind = game.colour === 'pink' ? 'title' : 'artist';
+    const run = () => {
+      const s = songOf(game.current);
+      if (!s) return;
+      const guess = input.value.trim();
+      if (!guess) { msg.textContent = 'Scrie un răspuns.'; input.focus(); return; }
+      const ok = kind === 'artist' ? checkArtist(guess, s.artist) : checkAnswer('title', guess, s.title);
+      if (ok) { answerAndRender(true); return; }
+      msg.textContent = 'Nu e destul de aproape — mai încearcă.';
+      input.select();
+      input.focus();
+    };
+    goBtn.onclick = run;
+    input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } };
+    setTimeout(() => { if (!game.answeredTyping) { try { input.focus(); } catch {} } }, 60);
+  }
 }
 
 function renderPlace() {
