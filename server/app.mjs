@@ -256,7 +256,7 @@ export function createApp({ dataDir, songs, previewService }) {
   // ---- cameră pentru jucători (fiecare își pune numele pe telefon, hostul face echipe random) ----
   const rooms = new Map();
   const BUZZ_DELAY = 3000;
-const CHAL_MS = 15000;
+const CHAL_MS = 30000;
 const ROOM_TTL = 4 * 3600 * 1000;
   const mkCode = () => {
     let c;
@@ -374,6 +374,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
       songId: String(b.songId || ''),
       slots: Number.isInteger(b.slots) ? b.slots : null,
       team: Number.isInteger(b.team) ? b.team : null,
+      placed: b.placed === true || b.placed === 1 ? true : b.placed === false || b.placed === 0 ? false : null,
       correct: b.correct === true || b.correct === 1 || b.correct === '1' ? true : b.correct === false || b.correct === 0 || b.correct === '0' ? false : null,
       timeline: Array.isArray(b.timeline) ? b.timeline.slice(0, 40).map((x) => ({ year: Number(x?.year) || 0, title: String(x?.title || ''), artist: String(x?.artist || '') })) : null,
       at: Date.now(),

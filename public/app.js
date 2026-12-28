@@ -630,9 +630,11 @@ function renderPhoneRevealed(code, name, d) {
   const so = st.song || {};
   const team = (d.teamNames && d.teamNames[st.team]) || 'Echipa';
   const disc = st.team === d.teams?.findIndex((t) => (t || []).some((n) => String(n).toLowerCase() === name.toLowerCase()));
-  box.innerHTML = `<div class="reveal ${st.correct ? 'ok' : 'bad'}">
-      <p class="reveal-ico">${st.correct ? '✅ Corect!' : '❌ Greșit'}</p>
-      <p class="reveal-team">${esc(team)} ${st.correct ? 'a nimerit' : 'n-a nimerit'}${disc ? ' (echipa ta)' : ''}</p>
+  const full = st.correct === true && st.placed === true;
+  const ico = full ? '✅ Corect! Cardul se pune' : (st.correct ? '❌ Poziție greșită — cardul nu se pune' : '❌ Greșit — cardul nu se pune');
+  box.innerHTML = `<div class="reveal ${full ? 'ok' : 'bad'}">
+      <p class="reveal-ico">${ico}</p>
+      <p class="reveal-team">${esc(team)}${st.correct ? ' a răspuns corect' : ' n-a răspuns corect'}${st.correct ? (st.placed ? ' și a așezat bine piesa' : ' dar a așezat greșit piesa') : ''}${disc ? ' (echipa ta)' : ''}</p>
       <p class="reveal-song"><b>${esc(so.title || '')}</b><br>${esc(so.artist || '')} · <b>${esc(String(so.year || ''))}</b></p>
       <p class="small muted">Vedeți scorul sus${autoMode ? ' — următoarea rundă vine automat.' : '.'}</p>
     </div>`;
@@ -668,8 +670,18 @@ function renderPhoneAsk(code, name, d) {
       const r = await fetch(`/api/room/${code}/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, guess }) });
       const res = await r.json();
       if (!r.ok) { if (msg) msg.textContent = res.error || 'eroare'; return; }
-      if (res.ok === true) { if (msg) msg.textContent = 'Corect! Gazda continuă jocul.'; }
-      else if (res.ok === false) { if (msg) msg.textContent = 'Nu e destul de aproape — mai încearcă.'; }
+      if (res.ok === true) {
+        if (msg) msg.textContent = 'Corect! Urmează: unde intră piesa.';
+        const i2 = $('#pIn'); if (i2) i2.disabled = true;
+        const b2 = $('#pGo'); if (b2) b2.disabled = true;
+        document.querySelectorAll('.chal .btn-big, #pGroup, #pSolo').forEach((b) => { b.disabled = true; });
+      } else if (res.ok === false) {
+        if (msg) msg.textContent = 'Greșit — microfonul trece la echipa următoare.';
+        const i2 = $('#pIn'); if (i2) i2.disabled = true;
+        const b2 = $('#pGo'); if (b2) b2.disabled = true;
+        const b3 = $('#pGroup'); if (b3) b3.disabled = true;
+        const b4 = $('#pSolo'); if (b4) b4.disabled = true;
+      }
     } catch { if (msg) msg.textContent = 'Nu am putut trimite.'; }
   };
   const go = $('#pGo');
@@ -1233,7 +1245,7 @@ function renderChallenge() {
 // ---------- sincronizare cu telefoanele (camera) ----------
 let roomAnswerTimer = null;
 let chalTimer = null;
-const CHAL_MS = 15000;
+const CHAL_MS = 30000;
 let roomStateAt = 0;
 function stopRoomAnswerPoll() {
   if (roomAnswerTimer) { clearInterval(roomAnswerTimer); roomAnswerTimer = null; }
@@ -1299,8 +1311,14 @@ function roomPollStart() {
         if (line) line.textContent = `${team} a răspuns „${last.guess}" — corect!`;
         clearRoomState();
         answerAndRender(true);
-      } else if (line) {
-        line.textContent = `${team} a răspuns „${last.guess}" — nu e aproape. Mai încearcă.`;
+      } else if (last.ok === false && game.phase === 'challenge') {
+        clearRoomState();
+        game = R.answer(game, false);
+        save();
+        flash = game.phase === 'challenge'
+          ? `❌ ${team}: „${last.guess}" — greșit. A doua șansă: ${game.names[game.answering]}`
+          : `❌ ${team}: „${last.guess}" — greșit.`;
+        render();
       }
     } catch {}
   }, 1500);
@@ -1343,7 +1361,7 @@ function pushRevealedState() {
   roomStateAt = Date.now();
   fetch(`/api/room/${lobby.code}/state`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ phase: 'revealed', songId: game.last.songId, colour: game.colour, team: game.placementTeam ?? game.catcher, correct: game.last.correct }),
+    body: JSON.stringify({ phase: 'revealed', songId: game.last.songId, colour: game.colour, team: game.placementTeam ?? game.catcher, correct: game.last.correct, placed: game.last.placed }),
   }).catch(() => {});
 }
 function pushCatchState() {
