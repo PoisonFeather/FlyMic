@@ -5,7 +5,7 @@ export const WIN_CARDS = 8;
 export const CHALLENGES = {
   pink: { label: 'Titlul piesei', hint: 'Spune titlul piesei' },
   blue: { label: 'Artistul / trupa', hint: 'Spune numele artistului sau al trupei' },
-  green: { label: 'Solo sau grupă?', hint: 'Solo artist sau grupă? (duet/feat = grupă)' },
+  green: { label: 'Solo sau grup/trupă?', hint: 'Solo artist sau grup/trupă? (duet/feat = grup/trupă)' },
   yellow: { label: 'Cântă sau fredonează', hint: 'Oprește muzica. Cântă o parte recognoscibilă sau fredonează ~5s' },
 };
 

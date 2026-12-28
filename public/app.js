@@ -845,7 +845,7 @@ function renderChallenge() {
       let value = '';
       if (game.colour === 'pink') { label = 'Titlul piesei'; value = s.title; }
       else if (game.colour === 'blue') { label = 'Artistul'; value = s.artist; }
-      else if (game.colour === 'green') { label = 'Răspunsul'; value = s.group ? 'Grupă' : 'Solo artist'; }
+      else if (game.colour === 'green') { label = 'Răspunsul'; value = s.group ? 'Grup/Trupă' : 'Solo artist'; }
       else { label = 'Piesa'; value = `${s.title} — ${s.artist}`; }
       showAns.textContent = 'Ascunde răspunsul';
       showAns.setAttribute('aria-expanded', 'true');
@@ -878,11 +878,11 @@ function renderChallenge() {
   wireRestart();
 }
 
-// răspunsul pe culori: roz = scrie titlul, albastru = scrie artistul, verde = alege Grupă/Solo
+// răspunsul pe culori: roz = scrie titlul, albastru = scrie artistul, verde = alege Grup/Trupă sau Solo
 function answerUIHTML() {
   if (game.colour === 'green') {
     return `<div class="row">
-      <button class="btn btn-big" id="pickGroup">Grupă</button>
+      <button class="btn btn-big" id="pickGroup">Grup/Trupă</button>
       <button class="btn btn-big" id="pickSolo">Solo artist</button>
     </div>`;
   }
@@ -1014,7 +1014,7 @@ function renderRevealed() {
       ${s.art ? `<div class="cover-wrap"><span class="cover-ph" aria-hidden="true">${SVG.vinyl}</span><img class="cover" src="/api/art/${s.id}" alt="" onload="this.parentNode.classList.add('loaded')" onerror="this.parentNode.classList.add('failed')"></div>` : ''}
       <h2>${esc(s.title)}</h2>
       <div class="artist">${esc(s.artist)}</div>
-      <div class="type">${s.group ? 'Grupă' : 'Solo artist'}</div>
+      <div class="type">${s.group ? 'Grup/Trupă' : 'Solo artist'}</div>
       <div class="year">${s.year}</div>
     </div>
     ${scoreHTML()}
