@@ -11,5 +11,5 @@ services:
     environment:
       - FLYMIC_DATA_DIR=/app/data
       - TZ=Europe/Bucharest
-      - FLYMIC_PUBLIC_URL=${FLYMIC_PUBLIC_URL:-}
+      - FLYMIC_PUBLIC_URL=https://raspberrypi.tailc8a975.ts.net:8443
     restart: unless-stopped
