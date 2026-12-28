@@ -514,8 +514,35 @@ function renderJoin(code) {
   if (saved) $('#jName').value = saved;
 }
 let phoneAskKey = '';
+function renderPhonePlace(code, name, st) {
+  const box = $('#jAsk');
+  if (!box) return;
+  const key = `place|${st.songId}|${st.at}`;
+  if (key === phoneAskKey) return;
+  phoneAskKey = key;
+  const tl = st.timeline || [];
+  let html = '';
+  for (let i = 0; i <= tl.length; i++) {
+    const lbl = i === 0 ? 'înainte de toate' : i === tl.length ? 'după toate' : 'între acestea';
+    html += `<button class="btn slot" data-pslot="${i}">+ ${lbl}</button>`;
+    if (i < tl.length) html += `<div class="tl-card"><b>${tl[i].year}</b> ${esc(tl[i].title)} · ${esc(tl[i].artist)}</div>`;
+  }
+  box.innerHTML = `<h2 class="headline">Unde intră piesa?</h2><p class="center muted">Apasă locul potrivit după anul piesei.</p>${html}<p class="small muted center" id="pMsg"></p>`;
+  box.querySelectorAll('[data-pslot]').forEach((b) => {
+    b.onclick = async () => {
+      const msg = $('#pMsg');
+      if (msg) msg.textContent = 'Trimit…';
+      try {
+        const r = await fetch(`/api/room/${code}/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, guess: b.dataset.pslot }) });
+        const res = await r.json();
+        if (msg) msg.textContent = r.ok ? 'Trimis! Gazda vede poziția.' : (res.error || 'eroare');
+      } catch { if (msg) msg.textContent = 'Nu am putut trimite.'; }
+    };
+  });
+}
 function renderPhoneAsk(code, name, d) {
   const st = d.state;
+  if (st.phase === 'place') { renderPhonePlace(code, name, st); return; }
   const key = `${st.songId}|${st.colour}|${st.at}`;
   if (key === phoneAskKey) return;
   phoneAskKey = key;
@@ -576,7 +603,7 @@ function waitJoin(code, name) {
           : 'Jocul a început!';
         const ask = $('#jAsk');
         if (ask) {
-          if (d.state && d.state.phase === 'challenge' && d.state.colour) {
+          if (d.state && (d.state.phase === 'challenge' || d.state.phase === 'place')) {
             if (my === d.state.answering) renderPhoneAsk(code, name, d);
             else {
               ask.innerHTML = `<p class="center muted">Răspunde ${esc((d.teamNames && d.teamNames[d.state.answering]) || `echipa ${d.state.answering + 1}`)}…</p>`;
@@ -987,16 +1014,11 @@ function clearRoomState() {
   roomStateAt = 0;
   fetch(`/api/room/${lobby.code}/state`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clear: true }) }).catch(() => {});
 }
-function pushChallengeState() {
-  if (!lobby.code) return;
-  roomStateAt = Date.now();
-  fetch(`/api/room/${lobby.code}/state`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ phase: 'challenge', colour: game.colour, answering: game.answering, songId: game.current }),
-  }).catch(() => {});
+function roomPollStart() {
   stopRoomAnswerPoll();
   roomAnswerTimer = setInterval(async () => {
-    if (!game || game.phase !== 'challenge' || !lobby.code) { stopRoomAnswerPoll(); return; }
+    if (!game || !lobby.code) { stopRoomAnswerPoll(); return; }
+    if (game.phase !== 'challenge' && game.phase !== 'place') { stopRoomAnswerPoll(); return; }
     try {
       const r = await fetch(`/api/room/${lobby.code}`);
       if (!r.ok) return;
@@ -1005,6 +1027,15 @@ function pushChallengeState() {
       const last = list[list.length - 1];
       if (!last) return;
       roomStateAt = last.at;
+      if (game.phase === 'place') {
+        if (last.slot == null) return;
+        clearRoomState();
+        game = R.place(game, songs, Number(last.slot));
+        save();
+        placeReady = false;
+        render();
+        return;
+      }
       const line = $('#roomAns');
       const team = game.names[game.answering];
       if (last.ok === true) {
@@ -1017,8 +1048,29 @@ function pushChallengeState() {
     } catch {}
   }, 1500);
 }
+function pushChallengeState() {
+  if (!lobby.code) return;
+  roomStateAt = Date.now();
+  fetch(`/api/room/${lobby.code}/state`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ phase: 'challenge', colour: game.colour, answering: game.answering, songId: game.current }),
+  }).catch(() => {});
+  roomPollStart();
+}
+function pushPlaceState() {
+  if (!lobby.code || !lobby.teams) return;
+  const team = game.placementTeam;
+  const tl = (game.timelines[team] || []).map((id) => { const x = songOf(id) || {}; return { year: x.year || 0, title: x.title || '', artist: x.artist || '' }; });
+  clearRoomState();
+  roomStateAt = Date.now();
+  fetch(`/api/room/${lobby.code}/state`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ phase: 'place', answering: team, songId: game.current, slots: tl.length + 1, timeline: tl }),
+  }).catch(() => {});
+  roomPollStart();
+}
 
-// răspunsul pe culori: roz = scrie titlul, albastru = scrie artistul, verde = alege Grup/Trupă sau Solo
+// răspunsul pe culori: roz// răspunsul pe culori: roz = scrie titlul, albastru = scrie artistul, verde = alege Grup/Trupă sau Solo
 function answerUIHTML() {
   if (game.colour === 'green') {
     return `<div class="row">
@@ -1090,9 +1142,10 @@ function renderPlace() {
       ${scoreHTML()}
       ${stepHTML(4, 'Pasul 4 din 5')}
       <h2 class="headline">Dă telefonul echipei ${esc(game.names[team])}</h2>
-      <p class="lead">Doar ei aleg locul piesei pe timeline — nimeni nu vede titlul încă.</p>
+      <p class="lead">${lobby.code && lobby.teams ? 'Aleg locul pe telefonul lor (sau apasă aici pe „Suntem gata").' : 'Doar ei aleg locul piesei pe timeline — nimeni nu vede titlul încă.'}</p>
       <button class="btn btn-primary btn-big" id="ready">Suntem gata</button>
       ${restartHTML()}`;
+    pushPlaceState();
     $('#ready').onclick = () => {
       placeReady = true;
       render();
@@ -1110,6 +1163,7 @@ function renderPlace() {
       html += `<div class="tl-card tl-big"><b>${s.year}</b> ${esc(s.title)} · ${esc(s.artist)}</div>`;
     }
   }
+  if (lobby.code && lobby.teams) pushPlaceState();
   app.innerHTML = `
     ${topbarHTML()}
     ${stepHTML(4, `Pasul 4 din 5 · ${game.names[team]}`)}

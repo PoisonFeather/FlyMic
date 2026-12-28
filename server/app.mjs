@@ -308,6 +308,8 @@ export function createApp({ dataDir, songs, previewService }) {
       colour: ['pink', 'blue', 'green', 'yellow'].includes(b.colour) ? b.colour : null,
       answering: Number.isInteger(b.answering) ? b.answering : null,
       songId: String(b.songId || ''),
+      slots: Number.isInteger(b.slots) ? b.slots : null,
+      timeline: Array.isArray(b.timeline) ? b.timeline.slice(0, 40).map((x) => ({ year: Number(x?.year) || 0, title: String(x?.title || ''), artist: String(x?.artist || '') })) : null,
       at: Date.now(),
     };
     r.answers = [];
@@ -318,13 +320,20 @@ export function createApp({ dataDir, songs, previewService }) {
     const r = getRoom(req.params.code);
     if (!r) return res.status(404).json({ error: 'camera nu exista' });
     const st = r.state;
-    if (!st || st.phase !== 'challenge' || !st.colour) return res.status(409).json({ error: 'nu e niciun răspuns de dat acum' });
+    if (!st || !st.phase) return res.status(409).json({ error: 'nu e nimic de răspuns acum' });
     const name = String(req.body?.name || '').trim();
     const guess = String(req.body?.guess || '').trim().slice(0, 120);
     const myTeam = (r.teams ?? []).findIndex((t) => (t ?? []).some((n) => String(n).toLowerCase() === name.toLowerCase()));
     if (myTeam < 0 || myTeam !== st.answering) return res.status(403).json({ error: 'răspunde altă echipă' });
     const song = byId.get(st.songId);
     if (!song) return res.status(409).json({ error: 'piesa nu e în catalog' });
+    if (st.phase === 'place') {
+      const slot = Number(guess);
+      if (!Number.isInteger(slot) || slot < 0 || (st.slots != null && slot >= st.slots)) return res.status(400).json({ error: 'loc invalid' });
+      r.answers = [...(r.answers ?? []), { name, guess: String(slot), slot, ok: null, at: Date.now() }].slice(-10);
+      return res.json({ ok: null, slot, ...roomView(r) });
+    }
+    if (st.phase !== 'challenge') return res.status(409).json({ error: 'nu e nimic de răspuns acum' });
     let ok = null;
     if (st.colour === 'pink') ok = checkAnswer('title', guess, song.title);
     else if (st.colour === 'blue') ok = checkArtist(guess, song.artist);
