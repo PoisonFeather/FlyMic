@@ -99,44 +99,49 @@ printabil fără suporturi:
 
 ### Ce se întâmplă
 buton 4 mm → pârghia se basculează → pad-ul zăvorului se ridică ~2.7 mm → zăvorul se rotește ~12° →
-dintele iese din canalul talerului → arcul se destinde **22 mm** → platforma izbește microfonul cu
-≈3.7 m/s → **vârf ≈69 cm** (`stl/launch.json`; masă microfon ~73 g, piston + platformă ~32 g).
+dintele iese din canalul talerului → arcul se destinde (22 mm geometric, **19.6 mm util**) → platforma
+izbește microfonul cu ≈3.7 m/s → **vârf ≈69 cm** (`stl/launch.json`; masă microfon ~73 g, piston +
+platformă ~32 g).
 
 Verificat numeric cu `cad/assembly_check.py` (toate interferențele 0 mm³ în stare armată, la apăsare
 și la rotire).
 
 Animație: `/how.html` · viewer: `/model.html` și `/model.html?asm=1`.
 
-### Printarea — setul curent (export Fusion 360)
+### Printarea — setul curent
 
-Ultimele retușuri sunt făcute direct în Fusion 360, pe asamblarea din `step/`, nu în CadQuery;
-STL-urile exportate sunt în coordonatele de asamblare (armat) și sunt varianta care se printează:
+Ultimele retușuri (filete, jocuri, filetul nou) au fost făcute de Andrei în Fusion 360 și sunt acum
+portate în `cad/flymic.py`; `stl/*.stl` sunt exporturile CadQuery curente (aceeași geometrie ±1% la
+volum). Exporturile originale din Fusion stau ca referință în `stl/fusion/` (13 STL în coordonate de
+asamblare + `base.f3d` + 2 proiecte 3MF cu setările de print). Ce s-a schimbat față de v5-ul inițial:
 
 - `base` — filet **R10** la rădăcina celor 4 stâlpi M3 (nu mai crapă la strângere);
 - `lid` — filet R5 la rădăcina stâlpilor zăvorului și R7.5 la cârligele „T";
 - `lever_l` — filet **R15** la colțul interior + colțurile pad-ului rotunjite R4;
 - `lever_r` — pad 1 mm mai îngust (50.5..68), filet R2 la colțul interior, grindă cu 0.2 mm mai subțire;
-- `latch` — 5.8 mm gros (0.2 mm joc între stâlpi) + dintele cu muchia teșită;
-- `piston` + `platform` — **filet nou, mai fin**: tijă filetată Ø11.5 × 11 mm (pas 1.75, ~6 spire),
-  butuc Ø24×10; tija Ø20 scurtată la 28 mm, filet R2 la rădăcina tije; ansamblul armat 26..77;
+- `latch` — 5.8 mm gros (0.2 mm joc între stâlpi), dintele cu racord R3, gâtul cu filet R8 spre corp;
+- `piston` + `platform` — **filet nou, mai fin** (≈ M12×1.75: creastă Ø11.55, miez Ø9.84, pas 1.75,
+  11 mm / ~6 spire), butuc Ø24×10; tija Ø20 scurtată la 28 mm; filet R2 la rădăcina tije și la butuc;
 - `button_l` / `button_r` și `pin_latch` / `pin_lever_l` / `pin_lever_r` — aceleași piese, despărțite
   pe rol; `mic` neschimbat.
 
-Print (setările sunt deja în 3MF):
+Print (setările sunt deja în 3MF-urile din `stl/fusion/`):
 - `mic.3mf` — **Bambu Lab P1S**, PETG, 0.24 Draft, 15% grid, 2 pereți, brim 5 mm, suport tree(auto);
   3 plăci: 1) lid + mic, 2) base, 3) restul (piston, platformă, butoane, pârghii, zăvor, pini).
 - `button_r.3mf` — **Creality Ender-3 V3 KE**, PETG, 0.20 Standard, 15% crosshatch, tree(auto);
   toate piesele mărunte pe o singură placă.
-- `base.f3d` — sursa Fusion (cu istoric) pentru bază.
 
-`stl/` din repo rămâne generat de `scripts/cad.sh` din `cad/flymic.py` (modelul parametric, v5).
+Cursa utilă e **19.6 mm** din 22: talerul atinge filetele R5 de la stâlpii zăvorului din capac
+(`cad/assembly_check.py` scanează contactul și tipărește `contact taler-capac`). Arcul rămâne
+comprimat 2.4 mm → se pierde <2% din energie, deci vârful rămâne ~69 cm; animația din `how.html`
+folosește `PISTON_UP = 45.6`.
 
 ### Editare în Fusion 360 (STEP)
 
 `stl/` sunt doar plase pentru print. Pentru Fusion se exportă STEP (solide BREP, editabile cu
 Direct Modeling): `bash scripts/cad.sh` scrie `step/<piesă>.step` (11 piese, coordonatele lor locale)
 + `step/flymic_assembly.step` (asamblarea armată, 14 componente cu nume și culori: piston z=26,
-platformă z=73, microfon z=78, arc pe fund, pinii și butoanele la locul lor). Aceleași fișiere sunt
+platformă z=62..77, microfon z=78, arc pe fund, pinii și butoanele la locul lor). Aceleași fișiere sunt
 servite și în `public/step/`, plus arhiva `public/step/flymic-step.zip`:
 `http://192.168.0.192:8901/step/flymic-step.zip`.
 
@@ -152,5 +157,5 @@ Pentru schimbări dimensionale mari, editează parametrii din `cad/flymic.py` ș
 - `server/` — Express: `/api/catalog`, `/api/preview/:id`, `/api/art/:id`; `pool.mjs`, `preview.mjs`, `playlist.mjs`, `libraryxml.mjs`
 - `public/` — SPA vanilla JS (`js/rules.mjs` = motorul de reguli, folosit și de teste), `model.html` (viewer three.js)
 - `scripts/` — `build-pool.mjs`, `import-playlist.mjs`, `import-library-xml.mjs`, `cad.sh`
-- `cad/` — `flymic.py` (CadQuery, modelul parametric), `assembly_check.py`; `stl/` — livrabilele de print; `step/` — STEP pentru Fusion (piese + asamblare)
+- `cad/` — `flymic.py` (CadQuery, modelul parametric), `assembly_check.py`; `stl/` — livrabilele de print (CadQuery); `stl/fusion/` — exporturile originale din Fusion + 3MF + `base.f3d`; `step/` — STEP pentru Fusion (piese + asamblare)
 - `data/` — pool.json, playlist.json, cache previews/art
