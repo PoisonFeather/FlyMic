@@ -42,6 +42,11 @@ function joinArtistCsv(tokens) {
     .map((t) => (/[",]/.test(t) ? `"${String(t).replace(/"/g, '""')}"` : t))
     .join(', ');
 }
+function activeSongs() {
+  if (!allSongs.length) return [];
+  const f = filterSongs(allSongs, filters);
+  return f.length >= 15 ? f : allSongs;
+}
 function filterSongs(all, f) {
   const artists = splitArtistCsv(f.artists).map((x) => x.trim().toLowerCase()).filter(Boolean);
   return all.filter((s) => {
@@ -249,6 +254,7 @@ try {
   }
 } catch {}
 window.__fmAudio = { audio, get ctx() { return actx; } };
+window.__fmDebug = { deck: () => songs.length, filtered: () => filterSongs(allSongs, filters).length, filters: () => filters };
 function unlockAudio() {
   if (actx && actx.state !== 'running') {
     const r = actx.resume();
@@ -576,7 +582,7 @@ function wireRestart() {
     if (restartArm && now - restartArm < 3000) {
       restartArm = 0;
       game = null;
-    songs = allSongs;
+      songs = activeSongs();
       placeReady = false;
       flash = '';
       spinstop();
@@ -712,8 +718,9 @@ function renderSetup() {
       msg.textContent = `+${d.added} piese adăugate · bibliotecă ${d.total} · pool ${d.pool}`;
       const c = await fetch('/api/catalog');
       const data = await c.json();
-      songs = data.songs;
-      byId = new Map(songs.map((s) => [s.id, s]));
+      allSongs = data.songs;
+      songs = activeSongs();
+      byId = new Map(allSongs.map((s) => [s.id, s]));
       flash = `Bibliotecă actualizată: ${songs.length} piese în pool`;
       setTimeout(() => render(), 800);
     } catch (e) {
@@ -1032,7 +1039,7 @@ function renderWon() {
     <button class="btn btn-primary btn-big" id="newgame">Joc nou</button>`;
   $('#newgame').onclick = () => {
     game = null;
-    songs = allSongs;
+    songs = activeSongs();
     save();
     stopAudio();
     render();
@@ -1060,7 +1067,7 @@ function render() {
     const r = await fetch('/api/catalog');
     const data = await r.json();
     allSongs = data.songs;
-    songs = allSongs;
+    songs = activeSongs();          // filtrul salvat se aplică și după reload / la reluarea unui joc
     byId = new Map(songs.map((s) => [s.id, s]));
     const joinCode = new URLSearchParams(location.search).get('join');
     if (joinCode) { renderJoin(joinCode.toUpperCase()); return; }
@@ -1089,7 +1096,7 @@ function render() {
     }
     if (!ok) {
       game = null;
-    songs = allSongs;
+      songs = activeSongs();
       save();
     }
   }
