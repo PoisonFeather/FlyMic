@@ -612,6 +612,31 @@ function renderPhonePlace(code, name, st) {
     };
   });
 }
+function renderPhoneListening(name, d) {
+  const box = $('#jAsk');
+  if (!box) return;
+  const key = `listen|${d.state.songId}|${d.state.at}`;
+  if (key === phoneAskKey) return;
+  phoneAskKey = key;
+  box.innerHTML = `<div class="phone-info">🎧 <b>Ascultă piesa</b><p class="small muted">Cine o recunoaște o oprește cu microfonul de pe telefonul lui. Pregătește-te…</p></div>`;
+}
+function renderPhoneRevealed(code, name, d) {
+  const box = $('#jAsk');
+  if (!box) return;
+  const st = d.state;
+  const key = `rev|${st.at}`;
+  if (key === phoneAskKey) return;
+  phoneAskKey = key;
+  const so = st.song || {};
+  const team = (d.teamNames && d.teamNames[st.team]) || 'Echipa';
+  const disc = st.team === d.teams?.findIndex((t) => (t || []).some((n) => String(n).toLowerCase() === name.toLowerCase()));
+  box.innerHTML = `<div class="reveal ${st.correct ? 'ok' : 'bad'}">
+      <p class="reveal-ico">${st.correct ? '✅ Corect!' : '❌ Greșit'}</p>
+      <p class="reveal-team">${esc(team)} ${st.correct ? 'a nimerit' : 'n-a nimerit'}${disc ? ' (echipa ta)' : ''}</p>
+      <p class="reveal-song"><b>${esc(so.title || '')}</b><br>${esc(so.artist || '')} · <b>${esc(String(so.year || ''))}</b></p>
+      <p class="small muted">Vedeți scorul sus${autoMode ? ' — următoarea rundă vine automat.' : '.'}</p>
+    </div>`;
+}
 function renderPhoneAsk(code, name, d) {
   const st = d.state;
   if (st.phase === 'place') { renderPhonePlace(code, name, st); return; }
@@ -626,7 +651,9 @@ function renderPhoneAsk(code, name, d) {
     const ph = st.colour === 'pink' ? 'Titlul piesei…' : 'Artistul / trupa…';
     body = `<input id="pIn" class="inp" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}">
       <button class="btn btn-primary" id="pGo">Trimite</button>
-      <p class="small muted" id="pMsg"></p>`;
+      <p class="small muted" id="pMsg"></p>
+      <button class="btn btn-ghost" id="pHint">💡 Indiciu: poza artistului</button>
+      <div class="hint-art" id="pHintBox" hidden><img id="pHintImg" alt="" decoding="async"></div>`;
   } else if (st.colour === 'green') {
     body = `<div class="row"><button class="btn btn-big" id="pGroup">Grup/Trupă</button><button class="btn btn-big" id="pSolo">Solo artist</button></div>
       <p class="small muted" id="pMsg"></p>`;
@@ -649,6 +676,20 @@ function renderPhoneAsk(code, name, d) {
     go.onclick = () => send(($('#pIn').value || '').trim());
     const inp = $('#pIn');
     inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } };
+  }
+  const ph = $('#pHint');
+  if (ph) {
+    const B = [22, 12, 6];
+    let lvl = 0;
+    ph.onclick = () => {
+      const bx = $('#pHintBox');
+      const im = $('#pHintImg');
+      if (!im.getAttribute('src')) im.src = `/api/room/${code}/hint-art`;
+      bx.hidden = false;
+      im.style.filter = `blur(${B[Math.min(lvl, B.length - 1)]}px)`;
+      lvl++;
+      ph.textContent = lvl < B.length ? '💡 Mai puțin blur' : '💡 Indiciu: poza artistului';
+    };
   }
   const g = $('#pGroup'); if (g) g.onclick = () => send('group');
   const so = $('#pSolo'); if (so) so.onclick = () => send('solo');
@@ -680,7 +721,11 @@ function waitJoin(code, name) {
         }
         const ask = $('#jAsk');
         if (ask) {
-          if (d.state && d.state.phase === 'catch') {
+          if (d.state && d.state.phase === 'listening') {
+            renderPhoneListening(name, d);
+          } else if (d.state && d.state.phase === 'revealed') {
+            renderPhoneRevealed(code, name, d);
+          } else if (d.state && d.state.phase === 'catch') {
             renderPhoneBuzz(code, name, d);
           } else if (d.state && (d.state.phase === 'challenge' || d.state.phase === 'place')) {
             if (my === d.state.answering) renderPhoneAsk(code, name, d);
@@ -1001,6 +1046,7 @@ function renderListening() {
     audio.dataset.songId = game.current;
     audio.src = `/api/preview/${game.current}`;
   }
+  if (!spinning) pushListeningState();
   $('#playBtn').onclick = playOrReplay;
   if (autoPilot() && !spinning) {
     if (audio.paused) setTimeout(() => { if (game && game.phase === 'listening' && audio.paused) playOrReplay(); }, 300);
@@ -1244,6 +1290,24 @@ function myTeamIndex() {
   if (!hostName || !lobby.teams) return -1;
   return lobby.teams.findIndex((t) => (t || []).some((n) => String(n).toLowerCase() === hostName.toLowerCase()));
 }
+function pushListeningState() {
+  if (!lobby.code || !lobby.teams) return;
+  stopRoomAnswerPoll();
+  roomStateAt = Date.now();
+  fetch(`/api/room/${lobby.code}/state`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ phase: 'listening', songId: game.current }),
+  }).catch(() => {});
+}
+function pushRevealedState() {
+  if (!lobby.code || !lobby.teams || !game.last) return;
+  stopRoomAnswerPoll();
+  roomStateAt = Date.now();
+  fetch(`/api/room/${lobby.code}/state`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ phase: 'revealed', songId: game.last.songId, colour: game.colour, team: game.placementTeam ?? game.catcher, correct: game.last.correct }),
+  }).catch(() => {});
+}
 function pushCatchState() {
   if (!lobby.code || !lobby.teams || !buzzMode) return;
   stopRoomAnswerPoll();
@@ -1411,6 +1475,7 @@ function renderRevealed() {
     ${scoreHTML()}
     <button class="btn btn-primary btn-big" id="next">Runda următoare</button>
     ${restartHTML()}`;
+  pushRevealedState();
   $('#next').onclick = () => {
     game = R.nextRound(game);
     save();
@@ -1478,7 +1543,7 @@ function playFanfare() {
 }
 
 function render() {
-  if (!game || (game.phase !== 'challenge' && game.phase !== 'catch')) clearRoomState();
+  if (!game || !['challenge', 'catch', 'listening', 'revealed'].includes(game.phase)) clearRoomState();
   pushRoomScore();
   restartArm = 0;
   if (!game) return renderSetup();

@@ -487,3 +487,12 @@ dialog.help form { margin: 0; }
 /* echipe formate automat din jucătorii camerei */
 .auto-teams { font-size: 17px; margin: 6px 0 10px; }
 .auto-teams b { color: var(--text); }
+
+/* telefon: info listening + rezultatul rundei */
+.phone-info { text-align: center; padding: 14px 6px; font-size: 18px; }
+.reveal { border-radius: 16px; padding: 14px 12px; text-align: center; background: var(--card, #fff); border: 2px solid var(--text, #222); margin: 6px 0; }
+.reveal.ok { border-color: #2f8f4e; }
+.reveal.bad { border-color: #c94a3a; }
+.reveal-ico { font-size: 22px; font-weight: 800; margin: 0 0 4px; }
+.reveal-team { margin: 0 0 6px; font-size: 15px; color: var(--muted); }
+.reveal-song { margin: 0 0 6px; font-size: 16px; }

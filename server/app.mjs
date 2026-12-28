@@ -269,7 +269,16 @@ const ROOM_TTL = 4 * 3600 * 1000;
     if (Date.now() - r.at > ROOM_TTL) { rooms.delete(k); return null; }
     return r;
   };
-  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, buzz: r.buzz ?? null, dunno: r.dunno ?? [], dunnoAll: (r.teams ?? []).flat().length > 0 && (r.teams ?? []).flat().every((n) => (r.dunno ?? []).some((d) => String(d).toLowerCase() === String(n).toLowerCase())), buzzIn: r.state?.phase === 'catch' ? Math.max(0, (r.state.at + BUZZ_DELAY) - Date.now()) : 0, state: r.state ?? null, answers: (r.answers ?? []).slice(-5) });
+  const stateView = (r) => {
+    if (!r.state) return null;
+    const st = { ...r.state };
+    if (st.phase === 'revealed' && st.songId) {
+      const so = byId.get(st.songId);
+      if (so) st.song = { title: so.title, artist: so.artist, year: so.year };
+    }
+    return st;
+  };
+  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, buzz: r.buzz ?? null, dunno: r.dunno ?? [], dunnoAll: (r.teams ?? []).flat().length > 0 && (r.teams ?? []).flat().every((n) => (r.dunno ?? []).some((d) => String(d).toLowerCase() === String(n).toLowerCase())), buzzIn: r.state?.phase === 'catch' ? Math.max(0, (r.state.at + BUZZ_DELAY) - Date.now()) : 0, state: stateView(r), answers: (r.answers ?? []).slice(-5) });
   app.post('/api/room', (req, res) => {
     const code = mkCode();
     rooms.set(code, { at: Date.now(), players: [], started: false, teams: null, teamNames: null, score: null, buzz: null, dunno: [], state: null, answers: [] });
@@ -296,6 +305,20 @@ const ROOM_TTL = 4 * 3600 * 1000;
     r.teamNames = Array.isArray(req.body?.names) ? req.body.names.slice(0, 4).map((x) => String(x)) : null;
     r.started = Boolean(r.teams?.length);
     res.json({ ok: true, ...roomView(r) });
+  });
+
+  // poza artistului pentru indiciu, prin cameră (telefonul nu află numele artistului din URL)
+  app.get('/api/room/:code/hint-art', async (req, res) => {
+    const r = getRoom(req.params.code);
+    const song = r?.state?.songId ? byId.get(r.state.songId) : null;
+    if (!song) return res.status(404).end();
+    try {
+      const rr = await fetch(`http://127.0.0.1:${process.env.PORT || 8901}/api/artist-art?name=${encodeURIComponent(song.artist)}`);
+      if (!rr.ok) return res.status(404).end();
+      res.set('content-type', rr.headers.get('content-type') || 'image/jpeg');
+      res.set('cache-control', 'no-store');
+      res.send(Buffer.from(await rr.arrayBuffer()));
+    } catch { res.status(404).end(); }
   });
 
   // „nu știu piesa" de pe telefoane: dacă toți jucătorii au zis nu știu → se sare piesa
@@ -349,6 +372,8 @@ const ROOM_TTL = 4 * 3600 * 1000;
       answering: Number.isInteger(b.answering) ? b.answering : null,
       songId: String(b.songId || ''),
       slots: Number.isInteger(b.slots) ? b.slots : null,
+      team: Number.isInteger(b.team) ? b.team : null,
+      correct: b.correct === true || b.correct === 1 || b.correct === '1' ? true : b.correct === false || b.correct === 0 || b.correct === '0' ? false : null,
       timeline: Array.isArray(b.timeline) ? b.timeline.slice(0, 40).map((x) => ({ year: Number(x?.year) || 0, title: String(x?.title || ''), artist: String(x?.artist || '') })) : null,
       at: Date.now(),
     };

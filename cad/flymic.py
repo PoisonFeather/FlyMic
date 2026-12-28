@@ -73,11 +73,11 @@ BOSS_LEN = 10.0                     # butucul filetat al platformei (Ø24)
 PLAT_FILLET = 2.0                   # filet R2 la îmbinarea butuc ↔ disc (din Fusion)
 PLAT_OFFSET = THREAD_Z0 + BOSS_LEN  # 46 → platforma armată 72..77
 PISTON_TOTAL = PLATE_T + STEM_LEN + THREAD_LEN   # 47
-MIC_ARMED_Z = PISTON_ARMED_Z + PLAT_OFFSET + PLAT_T   # 77: microfonul stă pe platformă
 
 # ---- zăvor ----
 SEAR_T = 5.8
 SEAR_Y0, SEAR_Y1 = -2.8, 3.0        # 5.8 mm gros, 0.2 mm joc între stâlpi (din Fusion)
+SEAR_GAP_HALF = 3.0                 # stâlpii din capac rămân la ±3 (joc 6.0 − 5.8 = 0.2)
 SEAR_PIN = (21.5, 38.0)
 SEAR_PIN_R = 2.0
 TOOTH = (16.8, 19.2, 28.0, 32.0)    # x0,x1,z0,z1
@@ -110,6 +110,7 @@ MIC_BORE_R = 25.0
 MIC_STEM_R = 17.0        # tijă sub corp (intră în țeava piedestalului Ø40)
 MIC_STEM_BORE_R = 15.0
 MIC_STEM_LEN = 18.0      # cât intră în țeavă când e armat
+MIC_ARMED_Z = PED_Z1 - MIC_STEM_LEN   # 78: corpul microfonului stă pe buza piedestalului
 MIC_CAP_Z0, MIC_CAP_DOME_H = 100.0, 15.0
 MIC_BOTTOM_T = 4.0
 
@@ -220,7 +221,7 @@ def lid() -> cq.Shape:
         body = body.cut(cyl(BTN_CAP_R + 0.3, LID_T + 2, base=(sx * BTN_X, 0, LID_Z0 - 1)))
     # stâlpi zăvor + pârghii, COBORÂȚI DIN CAPAC (scurți: ~20 mm, nu 35)
     px, pz = SEAR_PIN
-    for y0, y1 in ((SEAR_Y1, SEAR_Y1 + 5), (SEAR_Y0 - 5, SEAR_Y0)):
+    for y0, y1 in ((SEAR_GAP_HALF, SEAR_GAP_HALF + 5), (-SEAR_GAP_HALF - 5, -SEAR_GAP_HALF)):
         body = body.fuse(box(px - 3, px + 3, y0, y1, pz - 3, LID_Z0))
     for (qx, sgn) in ((LEV_PIVOT_L[0], 1), (LEV_PIVOT_R[0], -1)):
         for (a, b) in ((sgn * BEAM_Y - 6.6, sgn * BEAM_Y - 4.2), (sgn * BEAM_Y + 4.2, sgn * BEAM_Y + 6.6)):
@@ -231,7 +232,7 @@ def lid() -> cq.Shape:
         body = body.fuse(cyl(4.0, 10.0, base=(0, sy * 42.0, LID_Z0 - 10.0)))             # tjă Ø8
         body = body.fuse(cyl(1.75, 16.0, base=(-8, sy * 42.0, LID_Z0 - 10.0), direction=(1, 0, 0)))  # pin Ø3.5 pe X
     # filete la rădăcina stâlpilor zăvorului (R5) și a cârligelor (R7.5) — din Fusion
-    for cy0, cy1 in ((SEAR_Y1, SEAR_Y1 + 5), (SEAR_Y0 - 5, SEAR_Y0)):
+    for cy0, cy1 in ((SEAR_GAP_HALF, SEAR_GAP_HALF + 5), (-SEAR_GAP_HALF - 5, -SEAR_GAP_HALF)):
         body = body.fuse(_post_fillet([(px - 3, cy0), (px + 3, cy0), (px + 3, cy1), (px - 3, cy1)],
                                       LID_Z0, SEAR_POST_FILLET))
     for sy in (-1, 1):
@@ -280,7 +281,6 @@ def piston() -> cq.Shape:
     body = body.cut(groove)
     body = body.fuse(cyl(STEM_R, STEM_LEN + 1, base=(0, 0, PLATE_T - 1)))
     body = body.fuse(_ring_fillet(STEM_R, PLATE_T, STEM_FILLET))          # filet R2 la rădăcina tije
-    body = cq.Workplane(obj=body).faces(">Z").edges().chamfer(0.8).val()
     # tija filetată (≈ M12×1.75) pe 11 mm — platforma se înșurubează aici
     body = body.cut(cyl(STEM_R + 1.0, THREAD_LEN + 2, base=(0, 0, THREAD_Z0)))
     body = body.fuse(cyl(THREAD_R - 0.3, THREAD_LEN, base=(0, 0, THREAD_Z0)))
@@ -311,7 +311,7 @@ def latch() -> cq.Shape:
     (p0, pm, p1) = TOOTH_ARC
     prof = (cq.Workplane("XY")
             .moveTo(tx0, tz0).lineTo(p0[0], p0[1]).threePointArc(pm, p1)
-            .lineTo(25.5, p1[1]).lineTo(25.5, 40.5).lineTo(31.0, 40.5).lineTo(31.0, az1)
+            .lineTo(25.5, p1[1]).lineTo(25.5, 33.31).threePointArc((26.71, 37.55), (30.0, 40.5)).lineTo(30.0, az1)
             .lineTo(19.5, az1).lineTo(19.5, 42.0).lineTo(18.5, 42.0).lineTo(18.5, tz1)
             .lineTo(tx0, tz1).close().extrude(SEAR_Y1 - SEAR_Y0).val())
     body = prof.rotate(cq.Vector(0, 0, 0), cq.Vector(1, 0, 0), 90).translate(cq.Vector(0, -SEAR_Y0, 0))
