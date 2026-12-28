@@ -365,6 +365,7 @@ if (helpDlg) {
 
 // ---------- actions ----------
 function startGame() {
+  if (lobby.timer) { clearInterval(lobby.timer); lobby.timer = null; }
   if (lobby.code) {
     // oricum ar porni jocul, telefoanele trebuie anunțate: trimite echipele (formate din lobby sau acum)
     if (!lobby.teams && lobby.players.length >= 2) lobby.teams = makeTeams(lobby.players);
@@ -746,7 +747,14 @@ function waitJoin(code, name) {
         }
         const ask = $('#jAsk');
         if (ask) {
-          if (d.state && d.state.phase === 'listening') {
+          if (d.state && d.state.phase === 'won') {
+            const box2 = $('#jAsk');
+            if (box2 && phoneAskKey !== `won|${d.state.at}`) {
+              phoneAskKey = `won|${d.state.at}`;
+              const w = (d.teamNames && d.teamNames[d.state.team]) || 'Echipa';
+              box2.innerHTML = `<div class="reveal ok"><p class="reveal-ico">🏆 ${esc(w)} câștigă!</p><p class="reveal-team">Scor final sus. Gata de revanșă?</p></div>`;
+            }
+          } else if (d.state && d.state.phase === 'listening') {
             renderPhoneListening(name, d);
           } else if (d.state && d.state.phase === 'revealed') {
             renderPhoneRevealed(code, name, d);
@@ -759,8 +767,10 @@ function waitJoin(code, name) {
               if (k2 !== phoneAskKey) {
                 phoneAskKey = k2;
                 const act = d.state.phase === 'place' ? 'așează piesa pe timeline' : 'răspunde';
-                ask.innerHTML = `<p class="center muted">${esc((d.teamNames && d.teamNames[d.state.answering]) || `Echipa ${d.state.answering + 1}`)} ${act}…</p><button class="btn btn-ghost" id="dunnoBtn">🤷 Nu știu piesa</button><p class="small muted center" id="dMsg"></p>`;
-                $('#dunnoBtn').onclick = async () => {
+                const dn = d.state.phase === 'challenge' ? `<button class="btn btn-ghost" id="dunnoBtn">🤷 Nu știu piesa</button><p class="small muted center" id="dMsg"></p>` : '';
+                ask.innerHTML = `<p class="center muted">${esc((d.teamNames && d.teamNames[d.state.answering]) || `Echipa ${d.state.answering + 1}`)} ${act}…</p>${dn}`;
+                const db = $('#dunnoBtn');
+                if (db) db.onclick = async () => {
                   try {
                     const r = await fetch(`/api/room/${code}/dunno`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
                     const res = await r.json();
@@ -817,6 +827,7 @@ function wireLobby() {
       try { localStorage.setItem('flymic.room.v1', d.code); } catch {}
       renderSetup();
       lobby.timer = setInterval(async () => {
+        if (game && game.phase && game.phase !== 'won' && lobby.teams) return;   // jocul e în curs — nu mai re-randa setup-ul
         try {
           const rr = await fetch(`/api/room/${lobby.code}`);
           if (!rr.ok) return;
@@ -1156,6 +1167,7 @@ function renderChallenge() {
     ${topbarHTML()}
     ${scoreHTML()}
     ${stepHTML(3, 'Pasul 3 din 5')}
+    ${flash ? `<p class="flash">${esc(flash)}</p>` : ''}
     <h2 class="headline">${game.attempts === 1 ? `Răspunde: ${who}` : `${word}: ${who}`}</h2>
     <div class="chal bg-${game.colour}">
       <div class="lbl">${esc(ch.label)}</div>
@@ -1220,11 +1232,27 @@ function renderChallenge() {
     };
   }
   if (lobby.code && lobby.teams) {
+    const ht = document.createElement('p');
+    ht.id = 'hTimer';
+    ht.className = 'small muted center';
+    app.appendChild(ht);
     const line = document.createElement('p');
     line.id = 'roomAns';
     line.className = 'small muted center';
     app.appendChild(line);
     pushChallengeState();
+    const hT = $('#hTimer');
+    if (hT) {
+      let left = Math.ceil(CHAL_MS / 1000);
+      hT.textContent = `⏱ ${left}s`;
+      const iv = setInterval(() => {
+        const el = $('#hTimer');
+        if (!el || !game || game.phase !== 'challenge') { clearInterval(iv); return; }
+        left -= 1;
+        el.textContent = left > 0 ? `⏱ ${left}s` : '⏱ timpul a expirat';
+        if (left <= 0) clearInterval(iv);
+      }, 1000);
+    }
     chalTimer = setTimeout(() => {
       chalTimer = null;
       if (!game || game.phase !== 'challenge') return;
@@ -1292,8 +1320,9 @@ function roomPollStart() {
         render();
         return;
       }
-      const list = (d.answers || []).filter((a) => a.at > roomStateAt);
-      const last = list[list.length - 1];
+      const since = d.state?.at || roomStateAt;
+      const list = (d.answers || []).filter((a) => a.at > since);
+      const last = list.find((a) => a.ok === true) || list[list.length - 1];
       if (!last) return;
       roomStateAt = last.at;
       if (game.phase === 'place') {
@@ -1546,7 +1575,16 @@ function renderRevealed() {
   wireRestart();
 }
 
+function pushWonState() {
+  if (!lobby.code || !lobby.teams || game.winner == null) return;
+  stopRoomAnswerPoll();
+  fetch(`/api/room/${lobby.code}/state`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ phase: 'won', team: game.winner }),
+  }).catch(() => {});
+}
 function renderWon() {
+  pushWonState();
   const s = game.last ? songOf(game.last.songId) : null;
   app.innerHTML = `
     ${topbarHTML()}
@@ -1600,7 +1638,7 @@ function playFanfare() {
 
 function render() {
   if (chalTimer) { clearTimeout(chalTimer); chalTimer = null; }
-  if (!game || !['challenge', 'catch', 'listening', 'revealed'].includes(game.phase)) clearRoomState();
+  if (!game || !['challenge', 'catch', 'listening', 'revealed', 'won'].includes(game.phase)) clearRoomState();
   pushRoomScore();
   restartArm = 0;
   if (!game) return renderSetup();

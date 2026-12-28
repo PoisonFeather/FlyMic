@@ -268,6 +268,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
     const r = rooms.get(k);
     if (!r) return null;
     if (Date.now() - r.at > ROOM_TTL) { rooms.delete(k); return null; }
+    r.at = Date.now();   // TTL pe activitate, nu pe ultimul join
     return r;
   };
   const stateView = (r) => {
@@ -279,7 +280,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
     }
     return st;
   };
-  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, buzz: r.buzz ?? null, dunno: r.dunno ?? [], dunnoAll: (r.teams ?? []).flat().length > 0 && (r.teams ?? []).flat().every((n) => (r.dunno ?? []).some((d) => String(d).toLowerCase() === String(n).toLowerCase())), buzzIn: r.state?.phase === 'catch' ? Math.max(0, (r.state.at + BUZZ_DELAY) - Date.now()) : 0, answerIn: r.state?.phase === 'challenge' ? Math.max(0, (r.state.at + CHAL_MS) - Date.now()) : 0, state: stateView(r), answers: (r.answers ?? []).slice(-5) });
+  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, buzz: r.buzz ?? null, dunno: r.dunno ?? [], dunnoAll: (r.teams ?? []).length > 0 && (r.teams ?? []).every((t) => (t ?? []).some((n) => (r.dunno ?? []).some((d) => String(d).toLowerCase() === String(n).toLowerCase()))), buzzIn: r.state?.phase === 'catch' ? Math.max(0, (r.state.at + BUZZ_DELAY) - Date.now()) : 0, answerIn: r.state?.phase === 'challenge' ? Math.max(0, (r.state.at + CHAL_MS) - Date.now()) : 0, state: stateView(r), answers: (r.answers ?? []).slice(-5) });
   app.post('/api/room', (req, res) => {
     const code = mkCode();
     rooms.set(code, { at: Date.now(), players: [], started: false, teams: null, teamNames: null, score: null, buzz: null, dunno: [], state: null, answers: [] });
@@ -364,10 +365,8 @@ const ROOM_TTL = 4 * 3600 * 1000;
     const r = getRoom(req.params.code);
     if (!r) return res.status(404).json({ error: 'camera nu exista' });
     const b = req.body ?? {};
-    r.buzz = null;
-    r.dunno = [];
-    if (b.clear) { r.state = null; r.answers = []; return res.json({ ok: true, ...roomView(r) }); }
-    r.state = {
+    if (b.clear) { r.buzz = null; r.dunno = []; r.state = null; r.answers = []; return res.json({ ok: true, ...roomView(r) }); }
+    const next = {
       phase: String(b.phase || ''),
       colour: ['pink', 'blue', 'green', 'yellow'].includes(b.colour) ? b.colour : null,
       answering: Number.isInteger(b.answering) ? b.answering : null,
@@ -377,9 +376,13 @@ const ROOM_TTL = 4 * 3600 * 1000;
       placed: b.placed === true || b.placed === 1 ? true : b.placed === false || b.placed === 0 ? false : null,
       correct: b.correct === true || b.correct === 1 || b.correct === '1' ? true : b.correct === false || b.correct === 0 || b.correct === '0' ? false : null,
       timeline: Array.isArray(b.timeline) ? b.timeline.slice(0, 40).map((x) => ({ year: Number(x?.year) || 0, title: String(x?.title || ''), artist: String(x?.artist || '') })) : null,
-      at: Date.now(),
+      at: 0,
     };
-    r.answers = [];
+    const prev = r.state;
+    const sameRound = !!prev && prev.phase === next.phase && prev.songId === next.songId && prev.answering === next.answering && prev.team === next.team;
+    next.at = sameRound ? prev.at : Date.now();
+    r.state = next;
+    if (!sameRound) { r.buzz = null; r.dunno = []; r.answers = []; }
     res.json({ ok: true, ...roomView(r) });
   });
   // răspunsul trimis de pe telefon: serverul validează (are piesa în catalog) și îl pune în listă pentru gazdă
