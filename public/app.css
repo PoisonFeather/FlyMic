@@ -515,3 +515,7 @@ dialog.help form { margin: 0; }
 .trophy { animation: winBounce .7s cubic-bezier(.2,.9,.3,1.5) both; }
 #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 999; }
 @media (prefers-reduced-motion: reduce) { #app > * , .reveal, .trophy, #buzzBtn, .countdown b { animation: none !important; } }
+
+/* mix piese */
+.mix-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; font-size: 15px; }
+.mix-row .inp { width: 78px; text-align: center; }

@@ -15,14 +15,15 @@ const yearOf = (songs, id) => songs.find((s) => s.id === id)?.year;
 function pickUnused(songs, used, rng, urn) {
   let pool = songs.filter((s) => !used.includes(s.id));
   if (urn === 'playlist') pool = pool.filter((s) => s.source === 'playlist');
-  if (urn === 'hitster') pool = pool.filter((s) => s.source !== 'playlist');
+  if (urn === 'hitster') pool = pool.filter((s) => s.source !== 'playlist' && s.source !== 'spotify');
+  if (urn === 'spotify') pool = pool.filter((s) => s.source === 'spotify');
   if (pool.length === 0) return null;
   const i = Math.min(pool.length - 1, Math.floor(rng() * pool.length));
   return pool[i];
 }
 
 /** Creează o partidă nouă: câte un card de start per echipă (anul vizibil), prioritate = cel mai mic an. */
-export function createGame({ songs, rng = Math.random, names = ['Echipa 1', 'Echipa 2'], playlistShare = 0 }) {
+export function createGame({ songs, rng = Math.random, names = ['Echipa 1', 'Echipa 2'], playlistShare = 0, mix = null }) {
   const safe = (Array.isArray(names) ? names : []).slice(0, 4);
   const teamNames = safe.length >= 2 ? safe.map((n, i) => String(n ?? '').trim() || `Echipa ${i + 1}`) : ['Echipa 1', 'Echipa 2'];
   const n = teamNames.length;
@@ -49,6 +50,7 @@ export function createGame({ songs, rng = Math.random, names = ['Echipa 1', 'Ech
     last: null,
     winner: null,
     playlistShare,
+    mix: mix && typeof mix === 'object' ? { hitster: Number(mix.hitster) || 0, playlist: Number(mix.playlist) || 0, spotify: Number(mix.spotify) || 0 } : null,
   };
 }
 
@@ -56,12 +58,28 @@ export function createGame({ songs, rng = Math.random, names = ['Echipa 1', 'Ech
 export function drawSong(state, songs, rng = Math.random) {
   if (state.phase !== 'idle') throw new Error(`drawSong: fază greșită (${state.phase})`);
   let pick = null;
+  // mix pe surse (hitster / playlist / spotify) — proporții, normalizate
+  const mx = state.mix && typeof state.mix === 'object' ? state.mix : null;
+  if (mx) {
+    const parts = [
+      ['hitster', Number(mx.hitster) || 0],
+      ['playlist', Number(mx.playlist) || 0],
+      ['spotify', Number(mx.spotify) || 0],
+    ].filter(([src, w]) => w > 0 && songs.some((s) => !state.used.includes(s.id) && (src === 'hitster' ? s.source !== 'playlist' && s.source !== 'spotify' : s.source === src)));
+    const total = parts.reduce((a, p) => a + p[1], 0);
+    if (total > 0) {
+      let r = rng() * total;
+      let chosen = parts[parts.length - 1][0];
+      for (const [src, w] of parts) { r -= w; if (r <= 0) { chosen = src; break; } }
+      pick = pickUnused(songs, state.used, rng, chosen);
+    }
+  }
   const share = Number(state.playlistShare) || 0;
-  if (share > 0 && share < 1) {
+  if (!pick && share > 0 && share < 1) {
     const hasPlaylist = songs.some((s) => s.source === 'playlist' && !state.used.includes(s.id));
     const hasHitster = songs.some((s) => s.source !== 'playlist' && !state.used.includes(s.id));
     if (hasPlaylist && hasHitster) pick = pickUnused(songs, state.used, rng, rng() < share ? 'playlist' : 'hitster');
-  } else if (share >= 1) {
+  } else if (!pick && share >= 1) {
     pick = pickUnused(songs, state.used, rng, 'playlist') ?? pickUnused(songs, state.used, rng, 'hitster');
   }
   if (!pick) pick = pickUnused(songs, state.used, rng, null);

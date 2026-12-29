@@ -23,6 +23,8 @@ const PRESETS = [
 ];
 let filters = { artists: '', decades: [], genres: [] };
 let buzzMode = false;
+let mix = { hitster: 50, playlist: 40, spotify: 10 };
+let spotifySession = { key: null, count: 0 };
 let autoMode = false;
 let hostName = '';
 try { const f = JSON.parse(localStorage.getItem(FILTER_KEY)); if (f && typeof f === 'object') filters = { artists: f.artists || '', decades: f.decades || [], genres: f.genres || [] }; } catch {}
@@ -386,7 +388,7 @@ function startGame() {
     return;
   }
   try {
-    game = R.createGame({ songs, names: tempNames.slice(0, tempCount), playlistShare: defaultPlaylistShare() });
+    game = R.createGame({ songs, names: tempNames.slice(0, tempCount), playlistShare: defaultPlaylistShare(), mix: mixForGame() });
   } catch {
     flash = 'Nu am destule piese în pool.';
     render();
@@ -930,6 +932,14 @@ function renderSetup() {
         <div class="chips" id="fGen">${GENRES.map((g) => `<button type="button" class="btn chip ${filters.genres.includes(g) ? 'on' : ''}" data-gen="${g}">${g}</button>`).join('')}</div>
         <p class="small muted" id="fCount"></p>
       </div>
+      <div class="opt-block mix">
+        <h3 class="opt-title">Mix piese</h3>
+        <p class="small muted">Proporția surselor în joc (se normalizează; 0 = scoate sursa).</p>
+        <div class="mix-row"><span>Hitster (open-source)</span><input type="number" id="mxH" class="inp" min="0" max="100" value="${mix.hitster}"></div>
+        <div class="mix-row"><span>Biblioteca mea</span><input type="number" id="mxP" class="inp" min="0" max="100" value="${mix.playlist}"></div>
+        <div class="mix-row"><span>Spotify (sesiune)</span><input type="number" id="mxS" class="inp" min="0" max="100" value="${mix.spotify}"></div>
+        <p class="small muted" id="mxInfo"></p>
+      </div>
       <div class="opt-block lobby">
         <h3 class="opt-title">Jucători pe telefoanele lor</h3>
         ${lobbyHTML()}
@@ -947,8 +957,9 @@ function renderSetup() {
         <h3 class="opt-title">Playlist Spotify</h3>
         <p class="small muted">Lipește linkul unui playlist public (open.spotify.com/playlist/...). Piesele se adaugă la bibliotecă (dubstep-ul e sărit automat) și intră pe loc în pool.</p>
         <input id="spUrl" class="inp" autocomplete="off" placeholder="https://open.spotify.com/playlist/...">
-        <button class="btn" id="spGo">Importă în bibliotecă</button>
-        <p class="small" id="spMsg"></p>
+        <div class="row"><button class="btn" id="spGo">Importă doar pentru jocul ăsta</button><button class="btn btn-ghost" id="spLib">Adaugă permanent în bibliotecă</button></div>
+        <p class="small" id="spMsg">${spotifySession.key ? `Playlist Spotify în joc: <b>${spotifySession.count}</b> piese — doar sesiunea asta.` : ''}</p>
+        ${spotifySession.key ? '<button class="btn btn-ghost" id="spDrop">Scoate playlistul Spotify</button>' : ''}
       </div>
     </details>`;
   const readNames = () => {
@@ -1037,29 +1048,58 @@ function renderSetup() {
   });
   updCount();
   wireLobby();
-  const spGo = $('#spGo');
-  if (spGo) spGo.onclick = async () => {
+  const saveMix = () => { try { localStorage.setItem('flymic.mix.v1', JSON.stringify(mix)); } catch {} };
+  for (const [id, key] of [['mxH', 'hitster'], ['mxP', 'playlist'], ['mxS', 'spotify']]) {
+    const el = $(`#${id}`);
+    if (el) el.oninput = () => { mix[key] = Math.max(0, Math.min(100, Number(el.value) || 0)); saveMix(); };
+  }
+  const mxInfo = $('#mxInfo');
+  if (mxInfo) {
+    const c = { hitster: allSongs.filter((s) => s.source !== 'playlist' && s.source !== 'spotify').length, playlist: allSongs.filter((s) => s.source === 'playlist').length, spotify: allSongs.filter((s) => s.source === 'spotify').length };
+    mxInfo.textContent = `Disponibil: ${c.hitster} hitster · ${c.playlist} bibliotecă · ${c.spotify} spotify`;
+  }
+  const spImport = async (mode) => {
     const url = ($('#spUrl')?.value || '').trim();
     const msg = $('#spMsg');
     if (!/spotify\.com\/playlist\//.test(url)) { msg.textContent = 'Pune un link de playlist Spotify.'; return; }
     msg.textContent = 'Import… poate dura până la un minut.';
-    spGo.disabled = true;
     try {
-      const r = await fetch('/api/playlist/spotify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }) });
+      const r = await fetch(mode === 'session' ? '/api/spotify/session' : '/api/playlist/spotify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'eroare');
-      msg.textContent = `+${d.added} piese adăugate · bibliotecă ${d.total} · pool ${d.pool}`;
-      const c = await fetch('/api/catalog');
-      const data = await c.json();
-      allSongs = data.songs;
-      songs = activeSongs();
-      byId = new Map(allSongs.map((s) => [s.id, s]));
-      flash = `Bibliotecă actualizată: ${songs.length} piese în pool`;
-      setTimeout(() => render(), 800);
+      if (mode === 'session') {
+        mergeSpotify(d.songs);
+        spotifySession = { key: d.key, count: d.count };
+        try { localStorage.setItem('flymic.spotify.v1', JSON.stringify(spotifySession)); } catch {}
+        msg.textContent = `${d.count} piese din Spotify — doar jocul ăsta.`;
+        flash = `Playlist Spotify în joc: ${d.count} piese (sesiune)`;
+        setTimeout(() => render(), 600);
+      } else {
+        msg.textContent = `+${d.added} piese adăugate · bibliotecă ${d.total} · pool ${d.pool}`;
+        const c = await fetch('/api/catalog');
+        const data = await c.json();
+        allSongs = data.songs;
+        songs = activeSongs();
+        byId = new Map(allSongs.map((s) => [s.id, s]));
+        flash = `Bibliotecă actualizată: ${songs.length} piese în pool`;
+        setTimeout(() => render(), 800);
+      }
     } catch (e) {
       msg.textContent = 'Eroare: ' + e.message;
     }
-    spGo.disabled = false;
+  };
+  const spGo = $('#spGo');
+  if (spGo) spGo.onclick = () => { spGo.disabled = true; spImport('session').finally(() => { spGo.disabled = false; }); };
+  const spLib = $('#spLib');
+  if (spLib) spLib.onclick = () => { spLib.disabled = true; spImport('library').finally(() => { spLib.disabled = false; }); };
+  const spDrop = $('#spDrop');
+  if (spDrop) spDrop.onclick = () => {
+    allSongs = allSongs.filter((s) => s.source !== 'spotify');
+    songs = activeSongs();
+    byId = new Map(allSongs.map((s) => [s.id, s]));
+    spotifySession = { key: null, count: 0 };
+    try { localStorage.removeItem('flymic.spotify.v1'); } catch {}
+    renderSetup();
   };
 }
 
@@ -1689,6 +1729,7 @@ function render() {
     buzzMode = localStorage.getItem('flymic.buzz.v1') === '1';
     autoMode = localStorage.getItem('flymic.auto.v1') === '1';
     hostName = localStorage.getItem('flymic.hostname.v1') || '';
+    try { const mm = JSON.parse(localStorage.getItem('flymic.mix.v1') || 'null'); if (mm) mix = { hitster: Number(mm.hitster) || 0, playlist: Number(mm.playlist) || 0, spotify: Number(mm.spotify) || 0 }; } catch {}
   } catch {}
   game = load();
   if (game) {
@@ -1751,3 +1792,21 @@ function confetti(n = 90) {
   } catch {}
 }
 const buzzVib = (pat) => { try { if (navigator.vibrate) navigator.vibrate(pat); } catch {} };
+
+function mergeSpotify(list) {
+  const have = new Set(allSongs.map((s) => s.id));
+  allSongs = [...allSongs, ...(list || []).filter((s) => !have.has(s.id))];
+  songs = activeSongs();
+  byId = new Map(allSongs.map((s) => [s.id, s]));
+}
+function mixForGame() {
+  const has = (src) => allSongs.some((s) => (src === 'hitster' ? s.source !== 'playlist' && s.source !== 'spotify' : s.source === src));
+  const m = {
+    hitster: has('hitster') ? Math.max(0, Number(mix.hitster) || 0) : 0,
+    playlist: has('playlist') ? Math.max(0, Number(mix.playlist) || 0) : 0,
+    spotify: has('spotify') ? Math.max(0, Number(mix.spotify) || 0) : 0,
+  };
+  const tot = m.hitster + m.playlist + m.spotify;
+  if (tot <= 0) return null;
+  return { hitster: m.hitster / tot, playlist: m.playlist / tot, spotify: m.spotify / tot };
+}

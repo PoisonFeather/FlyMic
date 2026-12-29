@@ -1,7 +1,7 @@
 import express from 'express';
 import { gzipSync } from 'node:zlib';
 import { mkdir, writeFile, readFile, readdir, stat, unlink } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, appendFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,8 +17,40 @@ export function createApp({ dataDir, songs, previewService }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '32kb' }));
+
+  // ---- jurnal de evenimente (JSONL, o linie per cerere API relevantă) ----
+  const logsDir = path.join(dataDir, 'logs');
+  const logEvent = (ev, d = {}) => {
+    try {
+      mkdirSync(logsDir, { recursive: true });
+      const day = new Date().toISOString().slice(0, 10);
+      appendFileSync(path.join(logsDir, `events-${day}.jsonl`), JSON.stringify({ ts: new Date().toISOString(), ev, ...d }) + '\n');
+    } catch {}
+  };
+  app.use('/api', (req, res, next) => {
+    const p = req.path || '';
+    if (!(p.startsWith('/room') || p.startsWith('/spotify') || p.startsWith('/playlist/spotify'))) return next();
+    const t0 = Date.now();
+    res.on('finish', () => {
+      const b = req.body && typeof req.body === 'object' ? req.body : {};
+      const extra = {};
+      for (const k of ['name', 'guess', 'phase', 'colour', 'answering', 'songId', 'team', 'correct', 'placed', 'url', 'key', 'slot']) {
+        if (b[k] !== undefined) extra[k] = typeof b[k] === 'string' ? b[k].slice(0, 80) : b[k];
+      }
+      logEvent('api', {
+        m: req.method, p, st: res.statusCode, ms: Date.now() - t0,
+        ip: String(req.ip || '').replace(/\.\d+$/, '.x'),
+        ua: String(req.headers['user-agent'] || '').slice(0, 80),
+        ...extra,
+      });
+    });
+    next();
+  });
   let currentSongs = songs;
   let byId = new Map();
+  // piese din playlisturi Spotify „per joc" (nu intră în biblioteca permanentă)
+  const sessionById = new Map();
+  const findSong = (id) => byId.get(id) ?? sessionById.get(id);
   let catalogBody = '';
   let catalogGz = Buffer.alloc(0);
 
@@ -61,7 +93,7 @@ export function createApp({ dataDir, songs, previewService }) {
   // Încălzește preview-urile pentru piesele care vin (clientul trimite 4-8 id-uri).
   app.get('/api/warm', (req, res) => {
     const ids = String(req.query.ids ?? '').split(',').map((x) => x.trim()).filter((x) => SAFE_ID.test(x)).slice(0, 12);
-    const list = ids.map((id) => byId.get(id)).filter(Boolean);
+    const list = ids.map((id) => findSong(id)).filter(Boolean);
     if (list.length) previewService.prefetch(list);
     res.json({ ok: true, warming: list.length });
   });
@@ -69,7 +101,7 @@ export function createApp({ dataDir, songs, previewService }) {
   app.get('/api/preview/:id', async (req, res) => {
     const { id } = req.params;
     if (!SAFE_ID.test(id)) return res.status(404).json({ error: 'unavailable' });
-    const song = byId.get(id);
+    const song = findSong(id);
     if (!song) return res.status(404).json({ error: 'unavailable' });
     try {
       const r = await previewService.resolve(song);
@@ -89,7 +121,7 @@ export function createApp({ dataDir, songs, previewService }) {
   app.get('/api/art/:id', async (req, res) => {
     const { id } = req.params;
     if (!SAFE_ID.test(id)) return res.status(404).json({ error: 'noart' });
-    const song = byId.get(id);
+    const song = findSong(id);
     if (!song?.art) return res.status(404).json({ error: 'noart' });
     const dir = path.join(dataDir, 'art');
     const file = path.join(dir, `${id}.bin`);
@@ -253,6 +285,44 @@ export function createApp({ dataDir, songs, previewService }) {
     }
   });
 
+  // ---- playlist Spotify „per joc": salvat separat, NU adăugat în bibliotecă ----
+  const spotifyDir = path.join(dataDir, 'spotify');
+  const registerSpotify = (arr) => arr.map((x) => {
+    const id = SAFE_ID.test(String(x.id || '')) ? x.id : 'sp-' + createHash('sha1').update(`${x.title}|${x.artist}`.toLowerCase()).digest('hex').slice(0, 10);
+    const song = {
+      id, title: x.title, artist: x.artist, year: Number(x.year) || 0, group: !!x.group,
+      art: x.art ?? null, deezerId: x.deezerId ?? null, isrc: x.isrc ?? null, genre: x.genre ?? null, source: 'spotify',
+    };
+    sessionById.set(id, song);
+    return song;
+  });
+  app.post('/api/spotify/session', async (req, res) => {
+    const url = String(req.body?.url || '').trim();
+    if (detectPlaylistUrl(url) !== 'spotify') return res.status(400).json({ error: 'Link invalid: trebuie open.spotify.com/playlist/...' });
+    const key = createHash('sha1').update(url).digest('hex').slice(0, 12);
+    try {
+      mkdirSync(spotifyDir, { recursive: true });
+      const file = path.join(spotifyDir, `${key}.json`);
+      const env = { ...process.env, FLYMIC_DATA_DIR: dataDir };
+      await run('node', ['scripts/import-playlist.mjs', url, '--out', file, '--data', dataDir], { env, timeout: 300000, maxBuffer: 4e6 });
+      const arr = JSON.parse(await readFile(file, 'utf8'));
+      const songs = registerSpotify(arr);
+      logEvent('spotify_session', { key, url: url.slice(0, 120), n: songs.length });
+      res.json({ ok: true, key, count: songs.length, songs });
+    } catch (e) {
+      res.status(500).json({ error: String(e.stderr || e.message || e).slice(0, 400) });
+    }
+  });
+  app.get('/api/spotify/:key', async (req, res) => {
+    const key = String(req.params.key || '');
+    if (!/^[a-f0-9]{12}$/.test(key)) return res.status(400).json({ error: 'key invalid' });
+    try {
+      const arr = JSON.parse(await readFile(path.join(spotifyDir, `${key}.json`), 'utf8'));
+      const songs = registerSpotify(arr);
+      res.json({ ok: true, key, count: songs.length, songs });
+    } catch { res.status(404).json({ error: 'nu exista' }); }
+  });
+
   // ---- cameră pentru jucători (fiecare își pune numele pe telefon, hostul face echipe random) ----
   const rooms = new Map();
   const BUZZ_DELAY = 3000;
@@ -275,7 +345,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
     if (!r.state) return null;
     const st = { ...r.state };
     if (st.phase === 'revealed' && st.songId) {
-      const so = byId.get(st.songId);
+      const so = findSong(st.songId);
       if (so) st.song = { title: so.title, artist: so.artist, year: so.year };
     }
     return st;
@@ -312,7 +382,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
   // poza artistului pentru indiciu, prin cameră (telefonul nu află numele artistului din URL)
   app.get('/api/room/:code/hint-art', async (req, res) => {
     const r = getRoom(req.params.code);
-    const song = r?.state?.songId ? byId.get(r.state.songId) : null;
+    const song = r?.state?.songId ? findSong(r.state.songId) : null;
     if (!song) return res.status(404).end();
     try {
       const rr = await fetch(`http://127.0.0.1:${process.env.PORT || 8901}/api/artist-art?name=${encodeURIComponent(song.artist)}`);
@@ -395,7 +465,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
     const guess = String(req.body?.guess || '').trim().slice(0, 120);
     const myTeam = (r.teams ?? []).findIndex((t) => (t ?? []).some((n) => String(n).toLowerCase() === name.toLowerCase()));
     if (myTeam < 0 || myTeam !== st.answering) return res.status(403).json({ error: 'răspunde altă echipă' });
-    const song = byId.get(st.songId);
+    const song = findSong(st.songId);
     if (!song) return res.status(409).json({ error: 'piesa nu e în catalog' });
     if (st.phase === 'place') {
       const slot = Number(guess);

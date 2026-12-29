@@ -137,9 +137,10 @@ if (out.length === 0) {
 const kept = out.filter((s) => !isDubstep(s));
 if (kept.length < out.length) console.log(`sărite ${out.length - kept.length} piese dubstep`);
 
-const target = path.join(DATA, 'playlist.json');
+const outIdx = args.indexOf('--out');
+const target = outIdx >= 0 && args[outIdx + 1] ? path.resolve(args[outIdx + 1]) : path.join(DATA, 'playlist.json');
 let final = kept;
-if (args.includes('--append')) {
+if (args.includes('--append') && !(outIdx >= 0)) {
   const { readFile } = await import('node:fs/promises');
   try {
     const prev = JSON.parse(await readFile(target, 'utf8'));
