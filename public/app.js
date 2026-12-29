@@ -543,7 +543,7 @@ function renderPhoneBuzz(code, name, d) {
     if (phoneAskKey !== key) return;
     box.innerHTML = `<button class="btn btn-primary btn-big" id="buzzBtn">🎤 Prinde microfonul!</button>${dunnoHtml}`;
     $('#buzzBtn').onclick = async () => {
-      beep(880, 0.18);
+      beep(880, 0.18); buzzVib(70);
       const msg = $('#dMsg');
       try {
         const r = await fetch(`/api/room/${code}/buzz`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
@@ -672,11 +672,13 @@ function renderPhoneAsk(code, name, d) {
       const res = await r.json();
       if (!r.ok) { if (msg) msg.textContent = res.error || 'eroare'; return; }
       if (res.ok === true) {
+        confetti(70); beep(1040, 0.16, 'triangle'); buzzVib(160);
         if (msg) msg.textContent = 'Corect! Urmează: unde intră piesa.';
         const i2 = $('#pIn'); if (i2) i2.disabled = true;
         const b2 = $('#pGo'); if (b2) b2.disabled = true;
         document.querySelectorAll('.chal .btn-big, #pGroup, #pSolo').forEach((b) => { b.disabled = true; });
       } else if (res.ok === false) {
+        beep(180, 0.25, 'sawtooth'); buzzVib([40, 60, 40]);
         if (msg) msg.textContent = 'Greșit — microfonul trece la echipa următoare.';
         const i2 = $('#pIn'); if (i2) i2.disabled = true;
         const b2 = $('#pGo'); if (b2) b2.disabled = true;
@@ -1440,6 +1442,7 @@ function answerUIHTML() {
 }
 
 function answerAndRender(ok) {
+  if (ok) { confetti(80); beep(1040, 0.14, 'triangle'); } else { beep(180, 0.25, 'sawtooth'); }
   game = R.answer(game, ok);
   save();
   render();
@@ -1715,3 +1718,36 @@ function render() {
   render();
   if (game?.phase === 'listening') startAudio();
 })();
+
+// ===== dopamină: confetti + vibrație =====
+function confetti(n = 90) {
+  try {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let c = document.getElementById('confetti');
+    if (!c) { c = document.createElement('canvas'); c.id = 'confetti'; document.body.appendChild(c); }
+    c.width = window.innerWidth; c.height = window.innerHeight;
+    const ctx = c.getContext('2d');
+    const cols = ['#ff5d8f', '#4f9dff', '#35c26b', '#ffc93c', '#b07cff', '#ff8a3c'];
+    const P = Array.from({ length: n }, () => ({
+      x: c.width / 2 + (Math.random() - 0.5) * c.width * 0.5,
+      y: c.height * 0.42 + (Math.random() - 0.5) * 60,
+      vx: (Math.random() - 0.5) * 9, vy: -6 - Math.random() * 8,
+      s: 4 + Math.random() * 7, r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.35,
+      col: cols[Math.floor(Math.random() * cols.length)], life: 70 + Math.random() * 40,
+    }));
+    const step = () => {
+      ctx.clearRect(0, 0, c.width, c.height);
+      let alive = 0;
+      for (const p of P) {
+        p.vy += 0.42; p.x += p.vx; p.y += p.vy; p.vx *= 0.992; p.r += p.vr; p.life -= 1;
+        if (p.life > 0 && p.y < c.height + 30) alive++;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 40));
+        ctx.fillStyle = p.col; ctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * 0.6); ctx.restore();
+      }
+      if (alive > 0) requestAnimationFrame(step);
+      else { ctx.clearRect(0, 0, c.width, c.height); c.remove(); }
+    };
+    requestAnimationFrame(step);
+  } catch {}
+}
+const buzzVib = (pat) => { try { if (navigator.vibrate) navigator.vibrate(pat); } catch {} };
