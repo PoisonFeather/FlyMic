@@ -10,7 +10,7 @@ import { checkAnswer, checkArtist } from '../public/js/answer.mjs';
 import { promisify } from 'node:util';
 import { detectPlaylistUrl } from './playlist.mjs';
 import { normGenre } from './genres.mjs';
-import { normalizeTitle, normalizeArtist, unifyArtistGenres } from './pool.mjs';
+import { normalizeTitle, normalizeArtist } from './pool.mjs';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const SAFE_ID = /^[a-z0-9_-]+$/i;
@@ -290,15 +290,24 @@ export function createApp({ dataDir, songs, previewService }) {
   // ---- playlist Spotify „per joc": salvat separat, NU adăugat în bibliotecă ----
   const spotifyDir = path.join(dataDir, 'spotify');
   // genul se ia la import din iTunes; pentru fișierele vechi (fără genre) sau căutări ratate
-  // îl completăm din bibliotecă (titlu|artist, apoi artist), apoi uniformizăm pe artist în sesiune
+  // îl completăm din bibliotecă (titlu|artist, apoi genul dominant al artistului), fără să
+  // suprascriem genurile existente (vezi pass-ul de mai jos pentru artistul din sesiune)
   const poolGenres = () => {
-    const byKey = new Map(); const byArtist = new Map();
+    const byKey = new Map(); const counts = new Map();
     for (const s of currentSongs) {
       if (!s.genre) continue;
       const a = normalizeArtist(s.artist);
       const k = `${normalizeTitle(s.title)}|${a}`;
       if (!byKey.has(k)) byKey.set(k, s.genre);
-      if (!byArtist.has(a)) byArtist.set(a, s.genre);
+      const m = counts.get(a) ?? new Map();
+      m.set(s.genre, (m.get(s.genre) ?? 0) + 1);
+      counts.set(a, m);
+    }
+    const byArtist = new Map();
+    for (const [a, m] of counts) {
+      let best = null; let bestN = 0;
+      for (const [g, n] of m) if (n > bestN) { best = g; bestN = n; }
+      byArtist.set(a, best);
     }
     return { byKey, byArtist };
   };
@@ -313,7 +322,24 @@ export function createApp({ dataDir, songs, previewService }) {
         art: x.art ?? null, deezerId: x.deezerId ?? null, isrc: x.isrc ?? null, genre, source: 'spotify',
       };
     });
-    unifyArtistGenres(songs);
+    // doar genurile lipsă se completează din alte piese ale aceluiași artist din sesiune;
+    // genurile existente NU se corectează (o sesiune are prea puține piese pentru un vot pe artist)
+    const artGenres = new Map();
+    for (const s of songs) {
+      if (!s.genre) continue;
+      const a = normalizeArtist(s.artist);
+      const m = artGenres.get(a) ?? new Map();
+      m.set(s.genre, (m.get(s.genre) ?? 0) + 1);
+      artGenres.set(a, m);
+    }
+    for (const s of songs) {
+      if (s.genre) continue;
+      const m = artGenres.get(normalizeArtist(s.artist));
+      if (!m) continue;
+      let best = null; let bestN = 0;
+      for (const [g, n] of m) if (n > bestN) { best = g; bestN = n; }
+      if (best) s.genre = best;
+    }
     for (const song of songs) sessionById.set(song.id, song);
     return songs;
   };
