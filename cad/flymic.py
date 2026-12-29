@@ -56,6 +56,18 @@ BTN_CAP_H = 8.5
 BTN_STEM_R = 5.0
 BTN_STEM_LEN = 22.0
 BTN_TOP_REST = LID_Z1 + 4.5         # capătul de sus al butonului în repaus (66.5)
+BTN_RECESS = 4.0                    # buzunarul capului butonului în capac (z 58..62)
+BTN_LIP_IN_R = 24.3                 # buza elastică de reținere (Ø48.6 < Ø50 = capul nu mai iese)
+BTN_GUIDE_H = 8.0                   # gulerul de ghidaj al tijei sub capac
+LEV_POST_T = 3.6                    # grosimea stâlpilor pârghiei (era 2.4)
+LEV_POST_W = 6.0                    # lățimea stâlpilor (era 5.0)
+LEV_POST_FILLET = 3.0
+MIC_SLEEVE_R = 17.6                 # guler ghidaj microfon (joc total 1.2 mm, era 6)
+MIC_SLEEVE_H = 6.0
+BAND_GUIDE_R = 3.0                  # tije de ghidare pentru banda elastică (coborâte în baie)
+BAND_GUIDE_Z0 = 26.0
+SPRING_FINGER_X = 35.1              # lamela care împinge zăvorul în canal
+SPRING_FINGER_T = 0.8
 
 # ---- piston (2 piese filetate: piston + platformă) ----
 PLATE_R, PLATE_T = 18.0, 8.0        # taler
@@ -77,11 +89,12 @@ PISTON_TOTAL = PLATE_T + STEM_LEN + THREAD_LEN   # 47
 # ---- zăvor ----
 SEAR_T = 5.8
 SEAR_Y0, SEAR_Y1 = -2.8, 3.0        # 5.8 mm gros, 0.2 mm joc între stâlpi (din Fusion)
-SEAR_GAP_HALF = 3.0                 # stâlpii din capac rămân la ±3 (joc 6.0 − 5.8 = 0.2)
+SEAR_GAP_HALF = 3.2                 # stâlpii din capac la ±3.2 (joc 6.4 − 5.8 = 0.6) ca zăvorul să basculeze liber
 SEAR_PIN = (21.5, 38.0)
 SEAR_PIN_R = 2.0
-TOOTH = (16.8, 19.2, 28.0, 32.0)    # x0,x1,z0,z1
-TOOTH_ARC = ((19.2, 28.0), (20.69, 29.69), (22.04, 30.0))   # racord R3 dinte → corp
+TOOTH = (17.0, 19.4, 28.6, 31.4)    # x0,x1,z0,z1 — 3 mm înălțime (0.6 joc sus/jos în canalul 28..32)
+TOOTH_ARC = ((19.4, 28.6), (21.0, 29.8), (22.6, 31.4))   # racord R3 dinte → corp
+TOOTH_LEAD = 0.7                     # teșitură de ghidare pe muchia de jos a dintelui
 PAD = (30.0, 40.0, 40.0, 44.0, 30.0)  # x0,x1,z0,z1, half-y
 
 # ---- pârghii ----
@@ -216,21 +229,47 @@ def lid() -> cq.Shape:
     body = body.fuse(cyl(PED_R, PED_Z1 - PED_Z0, base=(0, 0, PED_Z0)))
     body = body.cut(cyl(PED_BORE_R, PED_Z1 - LID_Z1 + 2, base=(0, 0, LID_Z1 - 1)))   # teava Ø40 doar deasupra capacului
     body = body.cut(cyl(STEM_HOLE_R, LID_T + 2, base=(0, 0, LID_Z0 - 1)))             # capac: doar gaura tijei Ø21 → talerul Ø36 se opreste aici
-    # găurile butoanelor
+    # guler de ghidaj pentru tija microfonului: 2 inele Ø35.2 (sus și jos) → joc 1.2 mm în loc de 6
+    for z0 in (PED_Z0, PED_Z1 - MIC_SLEEVE_H):
+        body = body.fuse(cyl(PED_R, MIC_SLEEVE_H, base=(0, 0, z0)))
+    for z0 in (PED_Z0, PED_Z1 - MIC_SLEEVE_H):
+        body = body.cut(cyl(MIC_SLEEVE_R, MIC_SLEEVE_H, base=(0, 0, z0)))
+    # butoane: buzunar pentru cap (4 mm) + gaură pentru tijă + guler de ghidaj + buze elastice de reținere
     for sx in (-1, 1):
-        body = body.cut(cyl(BTN_CAP_R + 0.3, LID_T + 2, base=(sx * BTN_X, 0, LID_Z0 - 1)))
+        cx = sx * BTN_X
+        body = body.cut(cyl(BTN_CAP_R + 0.3, BTN_RECESS + 1.0, base=(cx, 0, LID_Z1 - BTN_RECESS)))
+        body = body.cut(cyl(BTN_STEM_R + 1.3, LID_T + 2, base=(cx, 0, LID_Z0 - 1)))
+        # guler de ghidaj al tijei, sub capac
+        body = body.fuse(cyl(BTN_STEM_R + 5.0, BTN_GUIDE_H, base=(cx, 0, LID_Z0 - BTN_GUIDE_H)))
+        body = body.cut(cyl(BTN_STEM_R + 1.3, BTN_GUIDE_H + 2, base=(cx, 0, LID_Z0 - BTN_GUIDE_H - 1)))
+        # buza de reținere: inel 24.3..26.0 la gura buzunarului, tăiat în 8 limbi elastice
+        lip = cyl(BTN_CAP_R + 1.0, 1.2, base=(cx, 0, LID_Z1 - 1.2)).cut(cyl(BTN_LIP_IN_R, 1.2, base=(cx, 0, LID_Z1 - 1.2)))
+        for ang in (0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5):
+            slot = box(cx - 30, cx + 30, -0.7, 0.7, LID_Z1 - 1.3, LID_Z1 + 0.1).rotate(cq.Vector(cx, 0, 0), cq.Vector(cx, 0, 1), ang)
+            lip = lip.cut(slot)
+        body = body.fuse(lip)
     # stâlpi zăvor + pârghii, COBORÂȚI DIN CAPAC (scurți: ~20 mm, nu 35)
     px, pz = SEAR_PIN
     for y0, y1 in ((SEAR_GAP_HALF, SEAR_GAP_HALF + 5), (-SEAR_GAP_HALF - 5, -SEAR_GAP_HALF)):
         body = body.fuse(box(px - 3, px + 3, y0, y1, pz - 3, LID_Z0))
+    lev_posts = []
     for (qx, sgn) in ((LEV_PIVOT_L[0], 1), (LEV_PIVOT_R[0], -1)):
-        for (a, b) in ((sgn * BEAM_Y - 6.6, sgn * BEAM_Y - 4.2), (sgn * BEAM_Y + 4.2, sgn * BEAM_Y + 6.6)):
+        for (a, b) in ((sgn * BEAM_Y - 4.25 - LEV_POST_T, sgn * BEAM_Y - 4.25), (sgn * BEAM_Y + 4.25, sgn * BEAM_Y + 4.25 + LEV_POST_T)):
             y0, y1 = min(a, b), max(a, b)
-            body = body.fuse(box(qx - 2.5, qx + 2.5, y0, y1, LEV_PIVOT_L[1] - 3, LID_Z0))
+            body = body.fuse(box(qx - LEV_POST_W / 2, qx + LEV_POST_W / 2, y0, y1, LEV_PIVOT_L[1] - 3, LID_Z0))
+            lev_posts.append((qx, y0, y1))
+    # filet la rădăcina stâlpilor pârghiilor (R3) — nu mai crapă la forfecare
+    for (qx, y0, y1) in lev_posts:
+        body = body.fuse(_post_fillet([(qx - LEV_POST_W / 2, y0), (qx + LEV_POST_W / 2, y0),
+                                       (qx + LEV_POST_W / 2, y1), (qx - LEV_POST_W / 2, y1)], LID_Z0, LEV_POST_FILLET))
     # cârlige pentru banda elastică (varianta fără arc): 2 tije "T" pe dedesubtul capacului, la y = ±42
     for sy in (-1, 1):
         body = body.fuse(cyl(4.0, 10.0, base=(0, sy * 42.0, LID_Z0 - 10.0)))             # tjă Ø8
         body = body.fuse(cyl(1.75, 16.0, base=(-8, sy * 42.0, LID_Z0 - 10.0), direction=(1, 0, 0)))  # pin Ø3.5 pe X
+        # tijă de ghidare coborâtă până sub planul pârghiilor: banda elastică ocolește stâlpii (nu mai intră în suport)
+        body = body.fuse(cyl(BAND_GUIDE_R, LID_Z0 - BAND_GUIDE_Z0, base=(0, sy * 42.0, BAND_GUIDE_Z0)))
+    # lamela (arc lamelar) care împinge zăvorul spre canalul talerului — fără ea zăvorul stă doar pe gravitație
+    body = body.fuse(box(SPRING_FINGER_X - SPRING_FINGER_T / 2, SPRING_FINGER_X + SPRING_FINGER_T / 2, -2.5, 2.5, PAD[3] + 0.05, LID_Z0 + 1.0))
     # filete la rădăcina stâlpilor zăvorului (R5) și a cârligelor (R7.5) — din Fusion
     for cy0, cy1 in ((SEAR_GAP_HALF, SEAR_GAP_HALF + 5), (-SEAR_GAP_HALF - 5, -SEAR_GAP_HALF)):
         body = body.fuse(_post_fillet([(px - 3, cy0), (px + 3, cy0), (px + 3, cy1), (px - 3, cy1)],
@@ -310,7 +349,7 @@ def latch() -> cq.Shape:
     ax0, ax1, az0, az1, ay = PAD
     (p0, pm, p1) = TOOTH_ARC
     prof = (cq.Workplane("XY")
-            .moveTo(tx0, tz0).lineTo(p0[0], p0[1]).threePointArc(pm, p1)
+            .moveTo(tx0, tz0 + TOOTH_LEAD).lineTo(tx0 + TOOTH_LEAD, tz0).lineTo(p0[0], p0[1]).threePointArc(pm, p1)
             .lineTo(25.5, p1[1]).lineTo(25.5, 33.31).threePointArc((26.71, 37.55), (30.0, 40.5)).lineTo(30.0, az1)
             .lineTo(19.5, az1).lineTo(19.5, 42.0).lineTo(18.5, 42.0).lineTo(18.5, tz1)
             .lineTo(tx0, tz1).close().extrude(SEAR_Y1 - SEAR_Y0).val())

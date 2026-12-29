@@ -116,7 +116,9 @@ export function buildPool({ catalog, artistTypes = {}, artistExtra = {}, yearOve
     const id = raw.id ?? playlistId(raw.title, raw.artist);
     const ov = overrides[id] ?? {};
     const year = Number(ov.year ?? raw.year);
-    if (!Number.isInteger(year) || year < YEAR_MIN || year > YEAR_MAX) continue;
+    // override-urile explicite pot coborî sub YEAR_MIN (ex. piese clasice: Mozart 1783)
+    const minY = ov.year !== undefined ? 1500 : YEAR_MIN;
+    if (!Number.isInteger(year) || year < minY || year > YEAR_MAX) continue;
     const artKey = normalizeArtist(raw.artist);
     const ex = artistExtra[artKey];
     const at = artists[artKey];
