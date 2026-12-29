@@ -5,6 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { detectPlaylistUrl, parseSpotifyEmbed, parseAppleMusicPage } from '../server/playlist.mjs';
 import { isDubstep } from '../server/lang.mjs';
+import { normGenre } from '../server/genres.mjs';
 
 const args = process.argv.slice(2);
 const urlArg = args.find((a) => a.startsWith('http'));
@@ -92,6 +93,7 @@ if (platform === 'apple') {
       album: t.album || it.collectionName || null,
       year: t.year ?? yearOf(it.releaseDate),
       art: it.artworkUrl100 ? String(it.artworkUrl100).replace('100x100bb', '600x600bb') : null,
+      genre: t.genre ?? normGenre(it.primaryGenreName),
     };
   });
 }
@@ -106,11 +108,13 @@ for (const t of tracks) {
   }
   let year = t.year ?? null;
   let art = t.art ?? null;
+  let genre = t.genre ?? null;
   if (!year) {
     const it = await itunesSearch(t);
     if (it) {
       year = yearOf(it.releaseDate);
       art = art || (it.artworkUrl100 ? String(it.artworkUrl100).replace('100x100bb', '600x600bb') : null);
+      genre = genre || normGenre(it.primaryGenreName);
     }
   }
   if (!year) {
@@ -124,6 +128,7 @@ for (const t of tracks) {
     group: t.group ?? isGroupByArtistString(t.artist),
     album: t.album ?? null,
     art,
+    genre: normGenre(genre) ?? null,
     spotifyId: t.spotifyId ?? null,
   });
 }

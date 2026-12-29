@@ -9,6 +9,8 @@ import { execFile } from 'node:child_process';
 import { checkAnswer, checkArtist } from '../public/js/answer.mjs';
 import { promisify } from 'node:util';
 import { detectPlaylistUrl } from './playlist.mjs';
+import { normGenre } from './genres.mjs';
+import { normalizeTitle, normalizeArtist, unifyArtistGenres } from './pool.mjs';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const SAFE_ID = /^[a-z0-9_-]+$/i;
@@ -287,15 +289,34 @@ export function createApp({ dataDir, songs, previewService }) {
 
   // ---- playlist Spotify „per joc": salvat separat, NU adăugat în bibliotecă ----
   const spotifyDir = path.join(dataDir, 'spotify');
-  const registerSpotify = (arr) => arr.map((x) => {
-    const id = SAFE_ID.test(String(x.id || '')) ? x.id : 'sp-' + createHash('sha1').update(`${x.title}|${x.artist}`.toLowerCase()).digest('hex').slice(0, 10);
-    const song = {
-      id, title: x.title, artist: x.artist, year: Number(x.year) || 0, group: !!x.group,
-      art: x.art ?? null, deezerId: x.deezerId ?? null, isrc: x.isrc ?? null, genre: x.genre ?? null, source: 'spotify',
-    };
-    sessionById.set(id, song);
-    return song;
-  });
+  // genul se ia la import din iTunes; pentru fișierele vechi (fără genre) sau căutări ratate
+  // îl completăm din bibliotecă (titlu|artist, apoi artist), apoi uniformizăm pe artist în sesiune
+  const poolGenres = () => {
+    const byKey = new Map(); const byArtist = new Map();
+    for (const s of currentSongs) {
+      if (!s.genre) continue;
+      const a = normalizeArtist(s.artist);
+      const k = `${normalizeTitle(s.title)}|${a}`;
+      if (!byKey.has(k)) byKey.set(k, s.genre);
+      if (!byArtist.has(a)) byArtist.set(a, s.genre);
+    }
+    return { byKey, byArtist };
+  };
+  const registerSpotify = (arr) => {
+    const idx = poolGenres();
+    const songs = arr.map((x) => {
+      const id = SAFE_ID.test(String(x.id || '')) ? x.id : 'sp-' + createHash('sha1').update(`${x.title}|${x.artist}`.toLowerCase()).digest('hex').slice(0, 10);
+      const na = normalizeArtist(x.artist);
+      const genre = normGenre(x.genre) ?? idx.byKey.get(`${normalizeTitle(x.title)}|${na}`) ?? idx.byArtist.get(na) ?? null;
+      return {
+        id, title: x.title, artist: x.artist, year: Number(x.year) || 0, group: !!x.group,
+        art: x.art ?? null, deezerId: x.deezerId ?? null, isrc: x.isrc ?? null, genre, source: 'spotify',
+      };
+    });
+    unifyArtistGenres(songs);
+    for (const song of songs) sessionById.set(song.id, song);
+    return songs;
+  };
   app.post('/api/spotify/session', async (req, res) => {
     const url = String(req.body?.url || '').trim();
     if (detectPlaylistUrl(url) !== 'spotify') return res.status(400).json({ error: 'Link invalid: trebuie open.spotify.com/playlist/...' });

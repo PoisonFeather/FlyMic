@@ -1721,6 +1721,20 @@ function render() {
     byId = new Map(allSongs.map((s) => [s.id, s]));
     const joinCode = new URLSearchParams(location.search).get('join');
     if (joinCode) { renderJoin(joinCode.toUpperCase()); return; }
+    // playlistul Spotify de sesiune se re-încarcă după refresh (pieselor le vine și genul de la server)
+    try {
+      const sp = JSON.parse(localStorage.getItem('flymic.spotify.v1') || 'null');
+      if (sp?.key) {
+        const sr = await fetch(`/api/spotify/${sp.key}`);
+        if (sr.ok) {
+          const d = await sr.json();
+          mergeSpotify(d.songs);
+          spotifySession = { key: d.key, count: d.count };
+        } else {
+          localStorage.removeItem('flymic.spotify.v1');
+        }
+      }
+    } catch {}
   } catch {
     app.innerHTML = '<p class="center">Nu am putut încărca catalogul.</p>';
     return;

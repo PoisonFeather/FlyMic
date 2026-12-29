@@ -27,7 +27,7 @@ export function normGenre(raw) {
   if (/classical|opera|baroque|orchestr|chamber|piano/.test(g)) return 'classical';
   if (/country|bluegrass|americana|hillbilly/.test(g)) return 'country';
   if (/folk|singer|songwriter|chanson/.test(g)) return 'folk';
-  if (/latin|salsa|cuban|bossa|tango|samba|reggaeton|bachata|merengue|flamenco/.test(g)) return 'latin';
+  if (/latin|salsa|cuban|bossa|tango|samba|reggaeton|bachata|merengue|flamenco|mexican|corrido|norteno|norteño|mariachi|banda|tejano|cumbia/.test(g)) return 'latin';
   if (/soundtrack|score|musical|film|stage/.test(g)) return 'film';
   if (/ska/.test(g)) return 'ska';
   if (/reggae|dancehall/.test(g)) return 'reggae';
