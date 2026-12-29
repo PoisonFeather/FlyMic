@@ -64,8 +64,9 @@ LEV_POST_W = 6.0                    # lățimea stâlpilor (era 5.0)
 LEV_POST_FILLET = 3.0
 MIC_SLEEVE_R = 17.6                 # guler ghidaj microfon (joc total 1.2 mm, era 6)
 MIC_SLEEVE_H = 6.0
-BAND_GUIDE_R = 3.0                  # tije de ghidare pentru banda elastică (coborâte în baie)
-BAND_GUIDE_Z0 = 26.0
+BAND_HOOK_Z = 30.0                  # cârligele benzii elastice coborâte SUB planul pârghiilor (z 32..40)
+BAND_HOOK_R = 3.5                   # tijă Ø7 de la capac la cârlig
+BAND_HOOK_CLEAR = 3.0               # cât iese tija sub axul pinului
 SPRING_FINGER_X = 35.1              # lamela care împinge zăvorul în canal
 SPRING_FINGER_T = 0.8
 
@@ -264,18 +265,18 @@ def lid() -> cq.Shape:
                                        (qx + LEV_POST_W / 2, y1), (qx - LEV_POST_W / 2, y1)], LID_Z0, LEV_POST_FILLET))
     # cârlige pentru banda elastică (varianta fără arc): 2 tije "T" pe dedesubtul capacului, la y = ±42
     for sy in (-1, 1):
-        body = body.fuse(cyl(4.0, 10.0, base=(0, sy * 42.0, LID_Z0 - 10.0)))             # tjă Ø8
-        body = body.fuse(cyl(1.75, 16.0, base=(-8, sy * 42.0, LID_Z0 - 10.0), direction=(1, 0, 0)))  # pin Ø3.5 pe X
-        # tijă de ghidare coborâtă până sub planul pârghiilor: banda elastică ocolește stâlpii (nu mai intră în suport)
-        body = body.fuse(cyl(BAND_GUIDE_R, LID_Z0 - BAND_GUIDE_Z0, base=(0, sy * 42.0, BAND_GUIDE_Z0)))
-    # lamela (arc lamelar) care împinge zăvorul spre canalul talerului — fără ea zăvorul stă doar pe gravitație
-    body = body.fuse(box(SPRING_FINGER_X - SPRING_FINGER_T / 2, SPRING_FINGER_X + SPRING_FINGER_T / 2, -2.5, 2.5, PAD[3] + 0.05, LID_Z0 + 1.0))
+        # cârligul benzii elastice e coborât la z=30 (sub pârghiile care stau la z 32..40):
+        # banda merge orizontal pe sub leviere până în canalul talerului — nu mai intră în levier
+        body = body.fuse(cyl(BAND_HOOK_R, LID_Z0 - (BAND_HOOK_Z - BAND_HOOK_CLEAR), base=(0, sy * 42.0, BAND_HOOK_Z - BAND_HOOK_CLEAR)))
+        body = body.fuse(cyl(1.75, 16.0, base=(-8, sy * 42.0, BAND_HOOK_Z), direction=(1, 0, 0)))   # pin Ø3.5 pe X la z=30
+    # (fără lamelă: ar bloca ridicarea pad-ului de către pârghie la apăsarea butonului; zăvorul se înțepe singur pe gravitație,
+    #  pad-ul se sprijină pe pârghii iar dintele cade în canal — vezi SEAR_GAP_HALF 3.2 și dintele de 3 mm cu joc 0.6)
     # filete la rădăcina stâlpilor zăvorului (R5) și a cârligelor (R7.5) — din Fusion
     for cy0, cy1 in ((SEAR_GAP_HALF, SEAR_GAP_HALF + 5), (-SEAR_GAP_HALF - 5, -SEAR_GAP_HALF)):
         body = body.fuse(_post_fillet([(px - 3, cy0), (px + 3, cy0), (px + 3, cy1), (px - 3, cy1)],
                                       LID_Z0, SEAR_POST_FILLET))
     for sy in (-1, 1):
-        body = body.fuse(_stud_fillet(0.0, sy * 42.0, 4.0, LID_Z0, HOOK_FILLET))
+        body = body.fuse(_stud_fillet(0.0, sy * 42.0, BAND_HOOK_R, LID_Z0, HOOK_FILLET))
     # găurile pinilor
     body = body.cut(cyl(SEAR_PIN_R + 0.1, 24, base=(px, -12, pz), direction=(0, 1, 0)))
     for (qx, sgn) in ((LEV_PIVOT_L[0], 1), (LEV_PIVOT_R[0], -1)):
