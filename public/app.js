@@ -19,10 +19,13 @@ const PRESETS = [
   { name: 'Party mix', genres: ['pop', 'electronic', 'funk', 'latin'], decades: [] },
   { name: 'Oldies 60–80', genres: [], decades: [1960, 1970, 1980] },
   { name: 'Metal', genres: ['metal'], decades: [] },
-  { name: 'Toate', genres: [], decades: [] },
+  { name: 'Manele', genres: [], decades: [], artists: 'salam, guta, minune, mocanu, uraganu, tzanca, vijelie, jador, cercel, rizescu, denisa, manele, doddy, negu, babi, nikolas, ionut cercel' },
+  { name: 'Românești', genres: [], decades: [], artists: 'subcarpati, parazit, mafia, puya, familia, carla, inna, voltaj, holograf, directia, smiley, delia, andra, eremia, motans, irina rimes, sud est, o-zone, akcent, morandi, maya, alexandra stan, balan, cargo, phoenix, compact, bucovina, vita de vie, banica, killa, rares, mira, ruby, lora, emilia, cezar, ionut, adela, bianca, spike, guess who' },
+  { name: 'Toate', genres: [], decades: [], artists: '' },
 ];
 let filters = { artists: '', decades: [], genres: [] };
 let buzzMode = false;
+let openMode = false;   // „toți scriu simultan”: fără prins microfonul, toate telefoanele primesc provocarea
 let mix = { hitster: 50, playlist: 40, spotify: 10 };
 let spotifySession = { key: null, count: 0 };
 let autoMode = false;
@@ -466,6 +469,11 @@ function doLaunch() {
     if (wheel) wheel.className = `wheel bg-${R.COLOURS[tIdx]}`;
     if (lbl) lbl.textContent = LABELS[R.COLOURS[tIdx]];
     game = next;
+    if (openMode && lobby.code && lobby.teams) {
+      game = R.catchBy(game, 0);
+      game.answering = null;
+      game.catcher = null;
+    }
     save();
     render();
   }, 2000);
@@ -765,7 +773,7 @@ function waitJoin(code, name) {
           } else if (d.state && d.state.phase === 'catch') {
             renderPhoneBuzz(code, name, d);
           } else if (d.state && (d.state.phase === 'challenge' || d.state.phase === 'place')) {
-            if (my === d.state.answering) renderPhoneAsk(code, name, d);
+            if (my >= 0 && (d.state.answering == null || my === d.state.answering)) renderPhoneAsk(code, name, d);
             else {
               const k2 = `wait|${d.state.phase}|${d.state.at}`;
               if (k2 !== phoneAskKey) {
@@ -949,6 +957,7 @@ function renderSetup() {
         <label class="check-row"><input type="checkbox" id="buzzChk"${buzzMode ? ' checked' : ''}> Fără lansator fizic — apasă pe microfon în app</label>
         <p class="small muted">Primul care apasă „🎤 Prinde microfonul" pe telefonul lui primește microfonul. Merge cu cameră + echipe formate.</p>
         <label class="check-row"><input type="checkbox" id="autoChk"${autoMode ? ' checked' : ''}> Auto-pilot — rundele merg singure (lansare + runda următoare)</label>
+        <label class="check-row"><input type="checkbox" id="openChk"${openMode ? ' checked' : ''}> Toți scriu simultan (fără prins microfonul)</label>
         <label class="small">Numele tău (joci și tu, de pe telefonul acesta)</label>
         <div class="row"><input id="lbMe" class="inp" autocomplete="off" value="${esc(hostName)}" placeholder="ex: Andrei"><button class="btn" id="lbMeGo">Intru și eu</button></div>
         <p class="small muted" id="lbMeMsg"></p>
@@ -994,6 +1003,11 @@ function renderSetup() {
     if (rm) removeArtist(rm.dataset.artRm);
   });
   $('#fArt') && ($('#fArt').oninput = (e) => { filters.artists = e.target.value; saveFilters(); updCount(); });
+  const openChk = $('#openChk');
+  if (openChk) openChk.onchange = () => {
+    openMode = openChk.checked;
+    try { localStorage.setItem('flymic.open.v1', openMode ? '1' : '0'); } catch {}
+  };
   const autoChk = $('#autoChk');
   if (autoChk) autoChk.onchange = () => {
     autoMode = autoChk.checked;
@@ -1024,6 +1038,7 @@ function renderSetup() {
       if (!pr) return;
       filters.genres = pr.genres.slice();
       filters.decades = pr.decades.slice();
+      filters.artists = pr.artists || '';
       saveFilters();
       renderSetup();
     };
@@ -1204,13 +1219,15 @@ function renderChallenge() {
   warmArt(game && game.current);
   const ch = R.CHALLENGES[game.colour];
   const word = CHANCE_WORDS[game.attempts] || `Șansa ${game.attempts}`;
-  const who = esc(game.names[game.answering]);
+  const open = game.answering == null;
+  const who = open ? 'toți' : esc(game.names[game.answering]);
   app.innerHTML = `
     ${topbarHTML()}
     ${scoreHTML()}
     ${stepHTML(3, 'Pasul 3 din 5')}
     ${flash ? `<p class="flash">${esc(flash)}</p>` : ''}
-    <h2 class="headline">${game.attempts === 1 ? `Răspunde: ${who}` : `${word}: ${who}`}</h2>
+    <h2 class="headline">${open ? 'Toți scriu răspunsul' : (game.attempts === 1 ? `Răspunde: ${who}` : `${word}: ${who}`)}</h2>
+    ${open ? '<p class="center muted small">Fiecare echipă scrie pe telefonul ei — prima echipă cu răspunsul corect câștigă piesa.</p>' : ''}
     <div class="chal bg-${game.colour}">
       <div class="lbl">${esc(ch.label)}</div>
       <div class="hint">${esc(ch.hint)}</div>
@@ -1298,8 +1315,10 @@ function renderChallenge() {
     chalTimer = setTimeout(() => {
       chalTimer = null;
       if (!game || game.phase !== 'challenge') return;
-      const out = game.names[game.answering];
-      game = R.answer(game, false);
+      const out = game.answering == null ? 'toți' : game.names[game.answering];
+      game = game.answering == null
+        ? R.answer({ ...game, attempts: game.timelines.length }, false)
+        : R.answer(game, false);
       save();
       if (game.phase === 'challenge') flash = `⏱ Timpul a expirat pentru ${out} — a doua șansă: ${game.names[game.answering]}`;
       else flash = `⏱ Timpul a expirat pentru ${out}`;
@@ -1381,7 +1400,13 @@ function roomPollStart() {
       if (last.ok === true) {
         if (line) line.textContent = `${team} a răspuns „${last.guess}" — corect!`;
         clearRoomState();
+        if (game.answering == null) {
+          const t = Number.isInteger(last.team) ? last.team : (lobby.teams || []).findIndex((x) => (x || []).some((n) => String(n).toLowerCase() === String(last.name).toLowerCase()));
+          game = { ...game, answering: t >= 0 ? t : 0 };
+        }
         answerAndRender(true);
+      } else if (game.answering == null && last.ok === false) {
+        if (line) line.textContent = `${team} a răspuns „${last.guess}" — greșit.`;
       } else if (last.ok === false && game.phase === 'challenge') {
         clearRoomState();
         game = R.answer(game, false);
@@ -1741,6 +1766,7 @@ function render() {
   }
   try {
     buzzMode = localStorage.getItem('flymic.buzz.v1') === '1';
+    openMode = localStorage.getItem('flymic.open.v1') === '1';
     autoMode = localStorage.getItem('flymic.auto.v1') === '1';
     hostName = localStorage.getItem('flymic.hostname.v1') || '';
     try { const mm = JSON.parse(localStorage.getItem('flymic.mix.v1') || 'null'); if (mm) mix = { hitster: Number(mm.hitster) || 0, playlist: Number(mm.playlist) || 0, spotify: Number(mm.spotify) || 0 }; } catch {}

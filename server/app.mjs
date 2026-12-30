@@ -511,7 +511,8 @@ const ROOM_TTL = 4 * 3600 * 1000;
     const name = String(req.body?.name || '').trim();
     const guess = String(req.body?.guess || '').trim().slice(0, 120);
     const myTeam = (r.teams ?? []).findIndex((t) => (t ?? []).some((n) => String(n).toLowerCase() === name.toLowerCase()));
-    if (myTeam < 0 || myTeam !== st.answering) return res.status(403).json({ error: 'răspunde altă echipă' });
+    if (myTeam < 0) return res.status(403).json({ error: 'nu ești într-o echipă' });
+    if (st.answering != null && myTeam !== st.answering) return res.status(403).json({ error: 'răspunde altă echipă' });
     const song = findSong(st.songId);
     if (!song) return res.status(409).json({ error: 'piesa nu e în catalog' });
     if (st.phase === 'place') {
@@ -525,7 +526,8 @@ const ROOM_TTL = 4 * 3600 * 1000;
     if (st.colour === 'pink') ok = checkAnswer('title', guess, song.title);
     else if (st.colour === 'blue') ok = checkArtist(guess, song.artist);
     else if (st.colour === 'green') ok = (guess === 'group') === Boolean(song.group);
-    r.answers = [...(r.answers ?? []), { name, guess, ok, at: Date.now() }].slice(-10);
+    r.answers = [...(r.answers ?? []), { name, team: myTeam, guess, ok, at: Date.now() }].slice(-10);
+    logEvent('challenge_answer', { code: req.params.code, name, team: myTeam, colour: st.colour, songId: st.songId, guess: guess.slice(0, 40), ok });
     res.json({ ok, ...roomView(r) });
   });
 
