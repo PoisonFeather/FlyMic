@@ -796,7 +796,7 @@ function waitJoin(code, name) {
         }
       }
   };
-  roomStream(code, onTick, 2000);
+  roomStream(code, onTick, 2000, () => { const jt = $('#jTeam'); if (jt) jt.textContent = 'Camera a expirat (gazda a închis jocul). Cere un cod nou.'; phoneAskKey = 'gone'; const a = $('#jAsk'); if (a) a.innerHTML = ''; });
   fetch(`/api/room/${code}`).then((r) => (r.ok ? r.json() : null)).then((d) => d && onTick(d)).catch(() => {});
 }
 
@@ -1197,6 +1197,21 @@ function renderCatch() {
     const m = $('#hostBuzzMsg'); if (m) m.textContent = 'Am notat.';
   };
   const hb = $('#hostBuzz');
+  if (hb) {
+    const armAt = (roomStateAt || Date.now()) + 3000;
+    const updHb = () => {
+      const left = Math.max(0, armAt - Date.now());
+      if (left > 0) {
+        hb.disabled = true;
+        hb.textContent = `🎤 Se deblochează în ${Math.ceil(left / 1000)}…`;
+        setTimeout(updHb, 250);
+      } else if (hb.disabled) {
+        hb.disabled = false;
+        hb.textContent = `🎤 Prinde microfonul (${hostName})`;
+      }
+    };
+    updHb();
+  }
   if (hb) hb.onclick = async () => {
     try {
       const r = await fetch(`/api/room/${lobby.code}/buzz`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: hostName }) });
@@ -1336,22 +1351,33 @@ let chalTimer = null;
 const CHAL_MS = 30000;
 let roomStateAt = 0;
 // abonare la cameră: SSE dacă e disponibil (instant — toți văd provocarea în același moment), altfel polling
-function roomStream(code, onData, fallbackMs) {
+function roomStream(code, onData, fallbackMs, onGone) {
   let es = null; let iv = null; let stopped = false;
+  const stop = () => { stopped = true; if (es) { try { es.close(); } catch {} es = null; } if (iv) { clearInterval(iv); iv = null; } };
+  const poll = async () => {
+    try {
+      const r = await fetch(`/api/room/${code}`);
+      if (r.status === 404) { stop(); if (onGone) onGone(); return; }
+      if (r.ok) onData(await r.json());
+    } catch {}
+  };
   const startFallback = () => {
     if (iv || stopped) return;
-    iv = setInterval(async () => {
-      try { const r = await fetch(`/api/room/${code}`); if (r.ok) onData(await r.json()); } catch {}
-    }, fallbackMs || 2000);
+    iv = setInterval(poll, fallbackMs || 2000);
   };
   if (window.EventSource) {
     try {
       es = new EventSource(`/api/room/${code}/events`);
       es.onmessage = (e) => { try { onData(JSON.parse(e.data)); } catch {} };
-      es.onerror = () => { startFallback(); };
+      es.onerror = () => {
+        // SSE căzut: verificăm dacă mai există camera — dacă da, trecem pe polling; dacă nu, ne oprim
+        if (!es) return;
+        poll();
+        if (!stopped) startFallback();
+      };
     } catch { startFallback(); }
   } else startFallback();
-  return { stop() { stopped = true; if (es) { try { es.close(); } catch {} } if (iv) clearInterval(iv); } };
+  return { stop };
 }
 function stopRoomAnswerPoll() {
   if (roomAnswerTimer) { if (typeof roomAnswerTimer.stop === 'function') roomAnswerTimer.stop(); else clearInterval(roomAnswerTimer); roomAnswerTimer = null; }
@@ -1431,7 +1457,7 @@ function roomPollStart() {
         render();
       }
   };
-  roomAnswerTimer = roomStream(lobby.code, onData, 1500);
+  roomAnswerTimer = roomStream(lobby.code, onData, 1500, () => { stopRoomAnswerPoll(); lobby.code = null; try { localStorage.removeItem('flymic.room.v1'); } catch {} });
 }
 function pushChallengeState() {
   if (!lobby.code) return;

@@ -397,7 +397,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
     }
     return st;
   };
-  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, buzz: r.buzz ?? null, dunno: r.dunno ?? [], dunnoAll: (r.teams ?? []).length > 0 && (r.teams ?? []).every((t) => (t ?? []).some((n) => (r.dunno ?? []).some((d) => String(d).toLowerCase() === String(n).toLowerCase()))), buzzIn: r.state?.phase === 'catch' ? Math.max(0, (r.state.at + BUZZ_DELAY) - Date.now()) : 0, answerIn: r.state?.phase === 'challenge' ? Math.max(0, (r.state.at + CHAL_MS) - Date.now()) : 0, state: stateView(r), answers: (r.answers ?? []).slice(-5) });
+  const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, buzz: r.buzz ?? null, dunno: r.dunno ?? [], dunnoAll: (r.teams ?? []).length > 0 && (r.teams ?? []).every((t) => (t ?? []).length > 0 && (t ?? []).every((n) => (r.dunno ?? []).some((d) => String(d).toLowerCase() === String(n).toLowerCase()))), buzzIn: r.state?.phase === 'catch' ? Math.max(0, (r.state.at + BUZZ_DELAY) - Date.now()) : 0, answerIn: r.state?.phase === 'challenge' ? Math.max(0, (r.state.at + CHAL_MS) - Date.now()) : 0, state: stateView(r), answers: (r.answers ?? []).slice(-5) });
   // ---- SSE: abonare la cameră — toți primesc schimbarea în același moment (fără polling de 1.5–2 s) ----
   const roomSubs = new Map();
   const publish = (code) => {
