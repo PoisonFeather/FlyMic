@@ -1434,7 +1434,7 @@ function roomPollStart() {
       if (game.phase === 'place') {
         if (last.slot == null) return;
         clearRoomState();
-        game = R.place(game, songs, Number(last.slot));
+        game = R.place(game, allSongs, Number(last.slot));
         save();
         placeReady = false;
         render();
@@ -1637,7 +1637,7 @@ function renderPlace() {
     ${restartHTML()}`;
   $$('[data-slot]').forEach((b) => {
     b.onclick = () => {
-      game = R.place(game, songs, Number(b.dataset.slot));
+      game = R.place(game, allSongs, Number(b.dataset.slot));
       save();
       placeReady = false;
       render();

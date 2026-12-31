@@ -161,10 +161,17 @@ export function validSlot(state, songs, slotIndex) {
   if (slotIndex > timeline.length) return false;
   const year = yearOf(songs, state.current);
   if (year == null) return false;
-  const prev = slotIndex > 0 ? yearOf(songs, timeline[slotIndex - 1]) : null;
-  const next = slotIndex < timeline.length ? yearOf(songs, timeline[slotIndex]) : null;
-  if (prev != null && prev > year) return false;
-  if (next != null && next < year) return false;
+  const prevId = slotIndex > 0 ? timeline[slotIndex - 1] : null;
+  const nextId = slotIndex < timeline.length ? timeline[slotIndex] : null;
+  // anul vecinului trebuie să existe în lista de piese: dacă lipsește, NU acceptăm (înainte se sărea verificarea → plasări greșite „acceptate")
+  if (prevId != null) {
+    const prev = yearOf(songs, prevId);
+    if (prev == null || prev > year) return false;
+  }
+  if (nextId != null) {
+    const next = yearOf(songs, nextId);
+    if (next == null || next < year) return false;
+  }
   return true;
 }
 

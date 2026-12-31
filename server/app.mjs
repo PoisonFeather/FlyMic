@@ -36,6 +36,8 @@ export function createApp({ dataDir, songs, previewService }) {
     res.on('finish', () => {
       const b = req.body && typeof req.body === 'object' ? req.body : {};
       const extra = {};
+      if (Array.isArray(b.timeline)) extra.tl = b.timeline.map((x) => Number(x?.year) || 0).join(',');
+      if (b.songId) { const ss = findSong(b.songId); if (ss) extra.year = ss.year; }
       for (const k of ['name', 'guess', 'phase', 'colour', 'answering', 'songId', 'team', 'correct', 'placed', 'url', 'key', 'slot']) {
         if (b[k] !== undefined) extra[k] = typeof b[k] === 'string' ? b[k].slice(0, 80) : b[k];
       }

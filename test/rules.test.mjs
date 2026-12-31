@@ -204,3 +204,17 @@ test('4 echipe: fiecare primește start; validSlot refuză echipa inexistentă',
   assert.equal(R.validSlot(good, songs, 1), true);
   assert.equal(R.place(good, songs, 1).timelines[3].length, 2);
 });
+
+test('validSlot: 2017 nu poate fi pus înainte de 2013, iar vecin fără an în listă = respins (nu acceptat)', () => {
+  const lib = [...songs, S('y13', 2013), S('y17', 2017)];
+  const st = { ...R.createGame({ songs: lib, rng: () => 0 }), phase: 'place', current: 'y17', placementTeam: 0, timelines: [['i', 'y13', 'f'], ['a']] };
+  // timeline [1985, 2013, 2010->f?] — folosim unul sortat: 1985, 2013, 2020
+  const st2 = { ...st, timelines: [['i', 'y13', 'g'], ['a']] };
+  assert.equal(R.validSlot(st2, lib, 1), false); // între 1985 și 2013 → 2017 nu încape
+  assert.equal(R.validSlot(st2, lib, 0), false); // înainte de 1985
+  assert.equal(R.validSlot(st2, lib, 2), true);  // între 2013 și 2020
+  assert.equal(R.validSlot(st2, lib, 3), false); // după 2020
+  // vecin cu an necunoscut (nu e în lista de piese) → respins, nu acceptat pe încredere
+  assert.equal(R.validSlot(st2, songs.filter((s) => s.id !== 'y13'), 2), false);
+  assert.equal(R.validSlot(st2, songs.filter((s) => s.id !== 'y13'), 1), false);
+});
