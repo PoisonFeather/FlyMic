@@ -519,3 +519,15 @@ dialog.help form { margin: 0; }
 /* mix piese */
 .mix-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; font-size: 15px; }
 .mix-row .inp { width: 78px; text-align: center; }
+
+/* bara de răspuns a gazdei: rămâne lipită jos, mereu la un tap fără scroll (Grup/Solo, Corect/Greșit, Verifică) */
+.answerbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  margin: 12px -18px 0;
+  padding: 10px 18px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(to top, var(--paper) 72%, rgba(246, 239, 228, 0));
+  border-top: 1px solid var(--line);
+}
+.answerbar .row { margin-top: 0; }

@@ -1251,12 +1251,12 @@ function renderChallenge() {
       <div class="lbl">${esc(ch.label)}</div>
       <div class="hint">${esc(ch.hint)}</div>
     </div>
+    <div class="answerbar">${answerUIHTML()}</div>
     <button class="btn btn-ghost btn-answer" id="showAnswer" aria-expanded="false" aria-controls="answerBox">Arată răspunsul</button>
     <div class="answer-box" id="answerBox" role="status" aria-live="polite" hidden></div>
     <button class="btn btn-ghost" id="hintBtn">Indiciu: poza artistului</button>
     <div class="hint-art" id="hintArt" hidden><img id="hintImg" alt="" decoding="async"></div>
     ${game.colour === 'yellow' ? `<button class="btn" id="pause">Pauză muzică</button>` : ''}
-    ${answerUIHTML()}
     ${restartHTML()}`;
   if (game.colour === 'yellow') {
     audio.pause(); // regula: muzica se oprește înainte de a cânta/fredona
