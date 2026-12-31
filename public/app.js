@@ -454,6 +454,10 @@ function doLaunch() {
   const wheel = $('#wheel');
   const lbl = wheel ? wheel.querySelector('.lbl') : null;
   const next = R.launch(game);              // culoarea se trage ACUM, roata doar se oprește pe ea
+  if (openMode && next.colour === 'yellow') {
+    // „toți scriu" nu are sens cu fredonatul — tragem din nou dintre roz/albastru/verde
+    next.colour = ['pink', 'blue', 'green'][Math.floor(Math.random() * 3)];
+  }
   const tIdx = Math.max(0, R.COLOURS.indexOf(next.colour));
   let i = Math.floor(Math.random() * R.COLOURS.length);
   spinTimer = setInterval(() => {
@@ -952,7 +956,7 @@ function renderSetup() {
         <label class="check-row"><input type="checkbox" id="buzzChk"${buzzMode ? ' checked' : ''}> Fără lansator fizic — apasă pe microfon în app</label>
         <p class="small muted">Primul care apasă „🎤 Prinde microfonul" pe telefonul lui primește microfonul. Merge cu cameră + echipe formate.</p>
         <label class="check-row"><input type="checkbox" id="autoChk"${autoMode ? ' checked' : ''}> Auto-pilot — rundele merg singure (lansare + runda următoare)</label>
-        <label class="check-row"><input type="checkbox" id="openChk"${openMode ? ' checked' : ''}> Toți scriu simultan (fără prins microfonul)</label>
+        <label class="check-row"><input type="checkbox" id="openChk"${openMode ? ' checked' : ''}> Toți scriu simultan (fără prins microfonul și fără cântat/fredonat)</label>
         <label class="small">Numele tău (joci și tu, de pe telefonul acesta)</label>
         <div class="row"><input id="lbMe" class="inp" autocomplete="off" value="${esc(hostName)}" placeholder="ex: Andrei"><button class="btn" id="lbMeGo">Intru și eu</button></div>
         <p class="small muted" id="lbMeMsg"></p>
@@ -1518,6 +1522,11 @@ function answerUIHTML() {
 
 function answerAndRender(ok) {
   if (ok) { confetti(80); beep(1040, 0.14, 'triangle'); } else { beep(180, 0.25, 'sawtooth'); }
+  if (ok && game.phase === 'challenge' && game.answering == null) {
+    // „toți scriu" + răspuns dat direct pe laptopul gazdei: echipa gazdei e cea care a răspuns
+    const t = myTeamIndex();
+    game = { ...game, answering: t >= 0 ? t : 0 };
+  }
   game = R.answer(game, ok);
   save();
   render();
