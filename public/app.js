@@ -741,12 +741,8 @@ function waitJoin(code, name) {
     <p class="center muted" id="jTeam">Așteaptă să înceapă jocul…</p>
     <p class="score-line" id="jScore"></p>
     <div id="jAsk"></div>`;
-  const tick = async () => {
-    try {
-      const r = await fetch(`/api/room/${code}`);
-      if (!r.ok) return;
-      const d = await r.json();
-      if (d.teams) {
+  const onTick = (d) => {
+          if (d.teams) {
         const my = d.teams.findIndex((t) => (t || []).some((n) => String(n).toLowerCase() === name.toLowerCase()));
         const tn = (d.teamNames && d.teamNames[my]) || (d.teams[my] && d.teams[my][0]) || `Echipa ${my + 1}`;
         const jt = $('#jTeam');
@@ -795,10 +791,9 @@ function waitJoin(code, name) {
           } else { ask.innerHTML = ''; phoneAskKey = ''; }
         }
       }
-    } catch {}
   };
-  let joinTimer = setInterval(tick, 2000);
-  tick();
+  roomStream(code, onTick, 2000);
+  fetch(`/api/room/${code}`).then((r) => (r.ok ? r.json() : null)).then((d) => d && onTick(d)).catch(() => {});
 }
 
 let publicUrl = null;   // FLYMIC_PUBLIC_URL (ex. funnel Tailscale) — folosit în linkul/QR-ul invitației
@@ -1336,8 +1331,26 @@ let roomAnswerTimer = null;
 let chalTimer = null;
 const CHAL_MS = 30000;
 let roomStateAt = 0;
+// abonare la cameră: SSE dacă e disponibil (instant — toți văd provocarea în același moment), altfel polling
+function roomStream(code, onData, fallbackMs) {
+  let es = null; let iv = null; let stopped = false;
+  const startFallback = () => {
+    if (iv || stopped) return;
+    iv = setInterval(async () => {
+      try { const r = await fetch(`/api/room/${code}`); if (r.ok) onData(await r.json()); } catch {}
+    }, fallbackMs || 2000);
+  };
+  if (window.EventSource) {
+    try {
+      es = new EventSource(`/api/room/${code}/events`);
+      es.onmessage = (e) => { try { onData(JSON.parse(e.data)); } catch {} };
+      es.onerror = () => { startFallback(); };
+    } catch { startFallback(); }
+  } else startFallback();
+  return { stop() { stopped = true; if (es) { try { es.close(); } catch {} } if (iv) clearInterval(iv); } };
+}
 function stopRoomAnswerPoll() {
-  if (roomAnswerTimer) { clearInterval(roomAnswerTimer); roomAnswerTimer = null; }
+  if (roomAnswerTimer) { if (typeof roomAnswerTimer.stop === 'function') roomAnswerTimer.stop(); else clearInterval(roomAnswerTimer); roomAnswerTimer = null; }
 }
 function clearRoomState() {
   stopRoomAnswerPoll();
@@ -1356,13 +1369,10 @@ function pushRoomScore() {
 }
 function roomPollStart() {
   stopRoomAnswerPoll();
-  roomAnswerTimer = setInterval(async () => {
+  if (!lobby.code) return;
+  const onData = (d) => {
     if (!game || !lobby.code) { stopRoomAnswerPoll(); return; }
     if (game.phase !== 'challenge' && game.phase !== 'place' && game.phase !== 'catch') { stopRoomAnswerPoll(); return; }
-    try {
-      const r = await fetch(`/api/room/${lobby.code}`);
-      if (!r.ok) return;
-      const d = await r.json();
       const dl = $('#dunnoLine');
       if (dl) {
         const total = (lobby.teams || []).flat().length || 0;
@@ -1416,8 +1426,8 @@ function roomPollStart() {
           : `❌ ${team}: „${last.guess}" — greșit.`;
         render();
       }
-    } catch {}
-  }, 1500);
+  };
+  roomAnswerTimer = roomStream(lobby.code, onData, 1500);
 }
 function pushChallengeState() {
   if (!lobby.code) return;

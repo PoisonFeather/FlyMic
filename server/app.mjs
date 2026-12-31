@@ -398,6 +398,29 @@ const ROOM_TTL = 4 * 3600 * 1000;
     return st;
   };
   const roomView = (r) => ({ players: r.players.map((p) => p.name), started: r.started, teams: r.teams, teamNames: r.teamNames ?? null, score: r.score ?? null, buzz: r.buzz ?? null, dunno: r.dunno ?? [], dunnoAll: (r.teams ?? []).length > 0 && (r.teams ?? []).every((t) => (t ?? []).some((n) => (r.dunno ?? []).some((d) => String(d).toLowerCase() === String(n).toLowerCase()))), buzzIn: r.state?.phase === 'catch' ? Math.max(0, (r.state.at + BUZZ_DELAY) - Date.now()) : 0, answerIn: r.state?.phase === 'challenge' ? Math.max(0, (r.state.at + CHAL_MS) - Date.now()) : 0, state: stateView(r), answers: (r.answers ?? []).slice(-5) });
+  // ---- SSE: abonare la cameră — toți primesc schimbarea în același moment (fără polling de 1.5–2 s) ----
+  const roomSubs = new Map();
+  const publish = (code) => {
+    const k = String(code || '').toUpperCase();
+    const set = roomSubs.get(k);
+    const r = rooms.get(k);
+    if (!set || !set.size || !r) return;
+    const payload = `data: ${JSON.stringify(roomView(r))}\n\n`;
+    for (const res of set) { try { res.write(payload); } catch {} }
+  };
+  app.get('/api/room/:code/events', (req, res) => {
+    const k = String(req.params.code || '').toUpperCase();
+    const r = getRoom(k);
+    if (!r) return res.status(404).end();
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+    res.write('retry: 1500\n\n');
+    res.write(`data: ${JSON.stringify(roomView(r))}\n\n`);
+    let set = roomSubs.get(k);
+    if (!set) roomSubs.set(k, (set = new Set()));
+    set.add(res);
+    const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 20000);
+    req.on('close', () => { clearInterval(ping); set.delete(res); if (!set.size) roomSubs.delete(k); });
+  });
   app.post('/api/room', (req, res) => {
     const code = mkCode();
     rooms.set(code, { at: Date.now(), players: [], started: false, teams: null, teamNames: null, score: null, buzz: null, dunno: [], state: null, answers: [] });
@@ -415,6 +438,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
     if (!name) return res.status(400).json({ error: 'scrie-ți numele' });
     if (!r.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) r.players.push({ name, at: Date.now() });
     r.at = Date.now();
+    publish(req.params.code);
     res.json(roomView(r));
   });
   app.post('/api/room/:code/teams', (req, res) => {
@@ -423,6 +447,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
     r.teams = Array.isArray(req.body?.teams) ? req.body.teams : null;
     r.teamNames = Array.isArray(req.body?.names) ? req.body.names.slice(0, 4).map((x) => String(x)) : null;
     r.started = Boolean(r.teams?.length);
+    publish(req.params.code);
     res.json({ ok: true, ...roomView(r) });
   });
 
@@ -449,6 +474,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
     if (!known) return res.status(403).json({ error: 'nu ești în joc' });
     if (!(r.dunno ?? []).some((d) => String(d).toLowerCase() === name.toLowerCase())) r.dunno = [...(r.dunno ?? []), name];
     const view = roomView(r);
+    publish(req.params.code);
     res.json({ all: view.dunnoAll, ...view });
   });
 
@@ -461,6 +487,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
     if (team < 0) return res.status(403).json({ error: 'nu ești într-o echipă' });
     if (r.state?.phase === 'catch' && Date.now() - r.state.at < BUZZ_DELAY) return res.status(409).json({ error: 'prea devreme — numărătoarea nu s-a terminat' });
     if (!r.buzz) r.buzz = { name, team, at: Date.now() };
+    if (r.buzz.name === name) publish(req.params.code);
     res.json({ won: r.buzz.name === name && r.buzz.team === team, buzz: r.buzz, ...roomView(r) });
   });
 
@@ -474,6 +501,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
       cards: Array.isArray(b.cards) ? b.cards.slice(0, 4).map((x) => Number(x) || 0) : [],
       win: Number(b.win) || 8,
     };
+    publish(req.params.code);
     res.json({ ok: true, ...roomView(r) });
   });
 
@@ -482,7 +510,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
     const r = getRoom(req.params.code);
     if (!r) return res.status(404).json({ error: 'camera nu exista' });
     const b = req.body ?? {};
-    if (b.clear) { r.buzz = null; r.dunno = []; r.state = null; r.answers = []; return res.json({ ok: true, ...roomView(r) }); }
+    if (b.clear) { r.buzz = null; r.dunno = []; r.state = null; r.answers = []; publish(req.params.code); return res.json({ ok: true, ...roomView(r) }); }
     const next = {
       phase: String(b.phase || ''),
       colour: ['pink', 'blue', 'green', 'yellow'].includes(b.colour) ? b.colour : null,
@@ -500,6 +528,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
     next.at = sameRound ? prev.at : Date.now();
     r.state = next;
     if (!sameRound) { r.buzz = null; r.dunno = []; r.answers = []; }
+    publish(req.params.code);
     res.json({ ok: true, ...roomView(r) });
   });
   // răspunsul trimis de pe telefon: serverul validează (are piesa în catalog) și îl pune în listă pentru gazdă
@@ -519,6 +548,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
       const slot = Number(guess);
       if (!Number.isInteger(slot) || slot < 0 || (st.slots != null && slot >= st.slots)) return res.status(400).json({ error: 'loc invalid' });
       r.answers = [...(r.answers ?? []), { name, guess: String(slot), slot, ok: null, at: Date.now() }].slice(-10);
+      publish(req.params.code);
       return res.json({ ok: null, slot, ...roomView(r) });
     }
     if (st.phase !== 'challenge') return res.status(409).json({ error: 'nu e nimic de răspuns acum' });
@@ -528,6 +558,7 @@ const ROOM_TTL = 4 * 3600 * 1000;
     else if (st.colour === 'green') ok = (guess === 'group') === Boolean(song.group);
     r.answers = [...(r.answers ?? []), { name, team: myTeam, guess, ok, at: Date.now() }].slice(-10);
     logEvent('challenge_answer', { code: req.params.code, name, team: myTeam, colour: st.colour, songId: st.songId, guess: guess.slice(0, 40), ok });
+    publish(req.params.code);
     res.json({ ok, ...roomView(r) });
   });
 
