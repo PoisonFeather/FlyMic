@@ -5,3 +5,5 @@ data/*
 !data/playlist.json
 .env
 .superpowers/
+node_modules
+node_modules/
