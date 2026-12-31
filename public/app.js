@@ -19,8 +19,8 @@ const PRESETS = [
   { name: 'Party mix', genres: ['pop', 'electronic', 'funk', 'latin'], decades: [] },
   { name: 'Oldies 60–80', genres: [], decades: [1960, 1970, 1980] },
   { name: 'Metal', genres: ['metal'], decades: [] },
-  { name: 'Manele', genres: [], decades: [], artists: 'salam, guta, minune, mocanu, uraganu, tzanca, vijelie, jador, cercel, rizescu, denisa, manele, doddy, negu, babi, nikolas, ionut cercel' },
-  { name: 'Românești', genres: [], decades: [], artists: 'subcarpati, parazit, mafia, puya, familia, carla, inna, voltaj, holograf, directia, smiley, delia, andra, eremia, motans, irina rimes, sud est, o-zone, akcent, morandi, maya, alexandra stan, balan, cargo, phoenix, compact, bucovina, vita de vie, banica, killa, rares, mira, ruby, lora, emilia, cezar, ionut, adela, bianca, spike, guess who' },
+  { name: 'Manele', genres: [], decades: [], artists: 'florin salam, nicolae guta, adrian minune, babi minune, dani mocanu, tzanca uraganu, jador, ionut cercel, copilul de aur, costel biju, mr juve, adi de la valcea, cristian rizescu, denisa, liviu guta, sorinel pustiu, florinel, play aj, manele, vali vijelie, nicu paleru, vladuta lupau, varu sandel, suzana toader' },
+  { name: 'Românești', genres: [], decades: [], artists: 'subcarpati, b.u.g. mafia, parazitii, puya, la familia, carla, inna, voltaj, holograf, directia 5, smiley, delia, andra, the motans, irina rimes, 3 sud est, o-zone, o zone, akcent, edward maya, alexandra stan, dan balan, cargo, phoenix, compact, bucovina, vita de vie, stefan banica, killa fonic, spike, cheloo, grasu xxl, satra b.e.n.z., nane, rava, macanache, ombladon, cedry2k, bitza, maximilian, mihai margineanu, argatu, bosquito, luna amara, alternosfera, dirty shirt, goodbye to gravity, e-an-na, semnal m, valahia, taxi, alb negru, hi-q, suie paparude, vunk, simplu, connect-r, fly project, antonia, gica petrescu, ducu bertzi, vasilica ceterasu, grigore lese, nicu alifantis, mirabela dauer, laura stoica, angela similea, madalina manole, aurelian andreescu, dan spataru, mihaela runceanu, ionela prodan, corina chiriac, paula hriscu, doruksen, robin and the backstabbers, les elephants bizarres, zdob si zdub, taraful din clejani, fanfare ciocarlia, surorile osoianu, oana radu, nicole cherry, ami, vescan, horia brenciu, david ciente, dj sava, david deejay, roa, liviu teodorescu, bianca marincat, theo rose, alex velea, ian, azteca, albertnbn, yny sebi, gheboasa, aerozen, lilcagula, asu, tussin, amuly, dafiend, xeno, bogdan artistu, alex de la cluj, marius babanu, candyboii, faros, fabr1s, mgk666, codrin, kazi ploae, specii, nimeni altu, rares, ursaru, lora, emilia, cezar, ionut, adela, cabron, play aj, florianrus' },
   { name: 'Toate', genres: [], decades: [], artists: '' },
 ];
 let filters = { artists: '', decades: [], genres: [] };
@@ -69,8 +69,13 @@ function filterSongs(all, f) {
     if (f.decades.length && !f.decades.includes(Math.floor(s.year / 10) * 10)) return false;
     if (f.genres.length && !f.genres.includes(s.genre || '')) return false;
     if (artists.length) {
-      const hay = `${s.artist} ${s.title}`.toLowerCase();
-      if (!artists.some((a) => hay.includes(a))) return false;
+      // potrivire pe cuvinte întregi în numele artistului (nu substring: „mira" nu mai prinde „Miracles", „andra" nu mai prinde „Sandra")
+      const hay = normName(s.artist);
+      const hit = artists.some((a) => {
+        const t = normName(a).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp(`(^|[^a-z0-9])${t}([^a-z0-9]|$)`).test(hay);
+      });
+      if (!hit) return false;
     }
     return true;
   });
